@@ -165,10 +165,13 @@ def run_autofoley_pipeline(
 
     manifest_events: list[dict[str, Any]] = []
     asset_use_counts: dict[str, int] = {}
+    last_asset_id: str | None = None
+    max_asset_repeats = 4 if preset == "kinetic" else (6 if preset == "fast_paced" else 999)
     fallback_gen_events: list[tuple[int, Any, float]] = []
     try:
         for ev in events:
             candidates = []
+            search_k = 24 if preset in ("kinetic", "fast_paced") else 8
             if fs_key and ev.event_type not in cinematic_types:
                 if ev.retrieval_query not in fs_query_cache:
                     try:
@@ -180,11 +183,27 @@ def run_autofoley_pipeline(
                 candidates = fs_query_cache[ev.retrieval_query]
             if not candidates:
                 active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
-                candidates = active_idx.search(ev.retrieval_query, category=ev.category, top_k=8)
+                candidates = active_idx.search(ev.retrieval_query, category=ev.category, top_k=search_k)
             if reusable_index is not None:
                 reused = reusable_index.search(ev.retrieval_query, category=ev.category, top_k=2)
                 seen_ids = {c.asset_id for c in candidates}
                 candidates = list(candidates) + [r for r in reused if r.asset_id not in seen_ids]
+            if preset in ("kinetic", "fast_paced") and candidates:
+                under_cap = [c for c in candidates if asset_use_counts.get(c.asset_id, 0) < max_asset_repeats]
+                if not under_cap:
+                    # Pull a broader distinct pool from the same category/style so no SFX repeats > max_asset_repeats
+                    active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
+                    broad_q = {
+                        "riser": "riser sweep scrape charge",
+                        "sub_boom": "boom bass sub impact",
+                        "transition_whoosh": "whoosh swipe shutter glitch flash",
+                        "action_impact": "impact hit guitar flash energy glitch",
+                        "movement_foley": "shutter camera click glitch flash guitar",
+                    }.get(ev.event_type, ev.retrieval_query)
+                    broader = active_idx.search(broad_q, category=ev.category, top_k=40)
+                    under_cap = [c for c in broader if asset_use_counts.get(c.asset_id, 0) < max_asset_repeats]
+                if under_cap:
+                    candidates = under_cap
             if not candidates:
                 if use_generative_sfx:
                     dur = max(0.15, ev.end_time - ev.start_time)
@@ -209,8 +228,10 @@ def run_autofoley_pipeline(
                     if reranker
                     else 0.0
                 )
-                diversity_pen = -0.12 * asset_use_counts.get(cand.asset_id, 0)
-                total_score = clap_scores[ci] + fb_score + diversity_pen
+                uses = asset_use_counts.get(cand.asset_id, 0)
+                diversity_pen = (-0.45 if preset in ("kinetic", "fast_paced") else -0.12) * uses
+                repeat_pen = -2.0 if cand.asset_id == last_asset_id else 0.0
+                total_score = clap_scores[ci] + fb_score + diversity_pen + repeat_pen
                 if total_score > best_score:
                     best_score = total_score
                     best_idx = ci
@@ -227,6 +248,7 @@ def run_autofoley_pipeline(
                 continue
 
             asset = candidates[best_idx]
+            last_asset_id = asset.asset_id
             asset_use_counts[asset.asset_id] = asset_use_counts.get(asset.asset_id, 0) + 1
             dur = max(0.15, ev.end_time - ev.start_time)
             ev_num = ev.event_id.replace("event_", "")
