@@ -322,6 +322,15 @@ class GenerateSFXRequest(BaseModel):
     reusable_sfx_dir: str | None = None
 
 
+class PluginAuthRequest(BaseModel):
+    session_id: str = Field(..., min_length=4, max_length=128)
+    uid: str = Field(..., min_length=1, max_length=128)
+    email: str = ""
+
+
+_PLUGIN_AUTH_SESSIONS: dict[str, dict[str, str]] = {}
+
+
 app = FastAPI(title="AutoFoley AI Backend", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -342,17 +351,34 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
     vp = Path(req.video_path)
     if not vp.exists():
         raise HTTPException(status_code=404, detail=f"Video not found: {vp}")
-    return run_autofoley_pipeline(
-        vp,
-        req.out_dir,
-        preset=req.preset,
-        use_freesound=req.use_freesound,
-        custom_sfx_dir=req.custom_sfx_dir,
-        use_vlm=req.use_vlm,
-        multi_layer=req.multi_layer,
-        use_clap=req.use_clap,
-        reusable_sfx_dir=req.reusable_sfx_dir,
-    )
+    try:
+        return run_autofoley_pipeline(
+            vp,
+            req.out_dir,
+            preset=req.preset,
+            use_freesound=req.use_freesound,
+            custom_sfx_dir=req.custom_sfx_dir,
+            use_vlm=req.use_vlm,
+            multi_layer=req.multi_layer,
+            use_clap=req.use_clap,
+            reusable_sfx_dir=req.reusable_sfx_dir,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/plugin-auth")
+def save_plugin_auth(req: PluginAuthRequest) -> dict[str, bool]:
+    _PLUGIN_AUTH_SESSIONS[req.session_id] = {"uid": req.uid, "email": req.email}
+    return {"ok": True}
+
+
+@app.get("/plugin-auth/{session_id}")
+def poll_plugin_auth(session_id: str) -> dict[str, Any]:
+    data = _PLUGIN_AUTH_SESSIONS.pop(session_id, None)
+    if not data:
+        return {"authenticated": False}
+    return {"authenticated": True, **data}
 
 
 @app.post("/feedback")

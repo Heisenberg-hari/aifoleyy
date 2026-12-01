@@ -149,13 +149,33 @@
     const userEmailEl = document.getElementById("userEmail");
 
     let currentUserObj = null;
-    onAuthStateChanged(auth, (user) => {
+    const params = new URLSearchParams(window.location.search);
+    const pluginSession = params.get("plugin_session");
+    const pluginApi = (params.get("api") || "http://localhost:8000").replace(/\/$/, "");
+
+    onAuthStateChanged(auth, async (user) => {
       currentUserObj = user;
       if (user) {
         authView.classList.add("hidden");
         memberView.classList.remove("hidden");
         userEmailEl.textContent = user.email || user.displayName || "Member";
         msgEl.textContent = "";
+        if (pluginSession) {
+          try {
+            await fetch(pluginApi + "/plugin-auth", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                session_id: pluginSession,
+                uid: user.uid,
+                email: user.email || user.displayName || "Member"
+              })
+            });
+            msgEl.textContent = "Signed in! Premiere Pro plugin unlocked — you can close this tab.";
+          } catch (_) {
+            msgEl.textContent = "Signed in! Click 'Copy Premiere Plugin Sign-In Code' if Premiere didn't unlock.";
+          }
+        }
       } else {
         authView.classList.remove("hidden");
         memberView.classList.add("hidden");

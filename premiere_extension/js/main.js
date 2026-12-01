@@ -111,8 +111,17 @@
     localStorage.setItem(USER_CACHE_KEY, JSON.stringify({ uid: uid, email: email }));
     authGate.classList.add("hidden");
     pluginApp.classList.remove("hidden");
-    userBadge.textContent = email || "Member";
+    userBadge.textContent = "AutoFoley Pro";
     flushOfflineQueue();
+  }
+
+  async function safeJson(resp) {
+    const txt = await resp.text();
+    try {
+      return JSON.parse(txt);
+    } catch (_) {
+      throw new Error(txt || resp.statusText);
+    }
   }
 
   // Restore cached session immediately if offline
@@ -164,23 +173,35 @@
   });
 
   document.getElementById("googleBtn").addEventListener("click", async () => {
-    if (auth) {
-      authStatus.textContent = "Opening Google Sign-In...";
-      try {
-        await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-        return;
-      } catch (_) {
-        // Premiere CEP embedded browser often blocks OAuth popups; fall back to system browser + web code
-      }
-    }
-    const url = "https://aifoleyy.web.app";
+    const base = apiUrlEl.value.replace(/\/$/, "");
+    const sid = "af_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+    const url = "https://aifoleyy.web.app/?plugin_session=" + encodeURIComponent(sid) + "&api=" + encodeURIComponent(base);
     if (window.__adobe_cep__ && typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
       window.__adobe_cep__.openURLInDefaultBrowser(url);
     } else {
       window.open(url, "_blank");
     }
-    document.getElementById("tokenBox").classList.remove("hidden");
-    authStatus.textContent = "Sign in with Google on aifoleyy.web.app, copy the Plugin Code, and paste it above.";
+    authStatus.textContent = "Complete Google Sign-In in your browser — unlocking automatically...";
+
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries++;
+      if (tries > 80) {
+        clearInterval(timer);
+        document.getElementById("tokenBox").classList.remove("hidden");
+        authStatus.textContent = "Timed out waiting for browser. You can paste the Plugin Code above.";
+        return;
+      }
+      try {
+        const res = await fetch(base + "/plugin-auth/" + encodeURIComponent(sid));
+        const data = await res.json();
+        if (data && data.authenticated && data.uid) {
+          clearInterval(timer);
+          unlockUI(data.uid, data.email || "Member");
+          authStatus.textContent = "";
+        }
+      } catch (_) {}
+    }, 1500);
   });
 
   document.getElementById("applyTokenBtn").addEventListener("click", () => {
@@ -243,7 +264,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: prompt, duration_sec: 2.5, reusable_sfx_dir: pluginSfxDir })
       });
-      const data = await r.json();
+      const data = await safeJson(r);
       if (!r.ok) {
         setStatus("Generate error: " + (data.detail || r.statusText));
         return;
@@ -318,7 +339,7 @@
           reusable_sfx_dir: pluginSfxDir
         })
       });
-      const manifest = await r.json();
+      const manifest = await safeJson(r);
       if (!r.ok) {
         setStatus("Error: " + (manifest.detail || r.statusText));
         return;

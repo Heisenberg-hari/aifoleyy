@@ -123,7 +123,7 @@ class ClapSFXMatcher:
         wav = _load_audio_for_clap(file_path)
         if wav is None:
             return None
-        inputs = self._processor(audios=[wav], sampling_rate=CLAP_SAMPLE_RATE, return_tensors="pt").to(self.device)
+        inputs = self._processor(audio=[wav], sampling_rate=CLAP_SAMPLE_RATE, return_tensors="pt").to(self.device)
         if self.device == "cuda":
             inputs = {
                 k: (v.to(dtype=self.dtype) if v.is_floating_point() else v)
