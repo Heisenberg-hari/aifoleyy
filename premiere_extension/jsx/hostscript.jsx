@@ -197,11 +197,31 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
   }
 }
 
+function _isTrackRangeFree(track, startSec, endSec) {
+  if (!track || !track.clips) return false;
+  for (var c = 0; c < track.clips.numItems; c++) {
+    var clip = track.clips[c];
+    if (!clip || !clip.start || !clip.end) continue;
+    if (clip.end.seconds > startSec + 0.02 && clip.start.seconds < endSec - 0.02) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
   try {
     var seq = app.project.activeSequence;
+    if (!seq || !seq.audioTracks) {
+      return '{"ok":false,"placedClips":0,"error":"No active sequence audio tracks found."}';
+    }
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
     var events = eventsJson ? eval("(" + eventsJson + ")") : [];
+    // Sort chronologically so tracks pack tightly without false overlap triggers
+    events.sort(function (a, b) {
+      return (Number(a.start) || 0) - (Number(b.start) || 0);
+    });
+
     var baseTime = new Time();
     baseTime.ticks = String(startTicks || "0");
     var baseSec = baseTime.seconds || 0;
@@ -213,12 +233,18 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
     }
 
     var emptyTracks = _getEmptyAudioTrackIndices(seq, 4, baseSec, maxEndSec);
-    if (emptyTracks.length === 0 && seq && seq.audioTracks && seq.audioTracks.numTracks > 1) {
-      for (var k = 1; k < seq.audioTracks.numTracks; k++) {
-        emptyTracks.push(k);
-      }
+    // Never fall back to busy tracks; add genuinely empty tracks via QE if needed
+    if (emptyTracks.length < 4) {
+      try {
+        app.enableQE();
+        var qeSeqInit = qe.project.getActiveSequence();
+        while (emptyTracks.length < 4 && qeSeqInit && qeSeqInit.addTracks) {
+          qeSeqInit.addTracks(0, 0, 1);
+          emptyTracks.push(seq.audioTracks.numTracks - 1);
+        }
+      } catch (_) {}
     }
-    if (!seq || !seq.audioTracks || emptyTracks.length === 0) {
+    if (emptyTracks.length === 0) {
       return '{"ok":false,"placedClips":0,"error":"No empty audio tracks available."}';
     }
 
@@ -245,21 +271,23 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
         var projItem = targetBin.children[after - 1];
         var evStart = Number(ev.start) || 0;
         var evEnd = Math.max(evStart + 0.1, Number(ev.end) || (evStart + 1.0));
+        var absStart = baseSec + evStart;
+        var absEnd = baseSec + evEnd;
         var prefIdx = trackMap.hasOwnProperty(ev.track) ? trackMap[ev.track] : emptyTracks[emptyTracks.length - 1];
         var chosenIdx = -1;
-        if (trackEndSec[prefIdx] <= evStart + 0.02) {
+        if (trackEndSec[prefIdx] <= evStart + 0.02 && _isTrackRangeFree(seq.audioTracks[prefIdx], absStart, absEnd)) {
           chosenIdx = prefIdx;
         } else {
           for (var j = 0; j < emptyTracks.length; j++) {
             var cand = emptyTracks[j];
-            if (trackEndSec[cand] <= evStart + 0.02) {
+            if (trackEndSec[cand] <= evStart + 0.02 && _isTrackRangeFree(seq.audioTracks[cand], absStart, absEnd)) {
               chosenIdx = cand;
               break;
             }
           }
         }
         if (chosenIdx === -1) {
-          // Dynamically add a new audio track via QE if all current tracks overlap
+          // Dynamically add a new empty audio track via QE if all current tracks overlap
           try {
             app.enableQE();
             var qeSeq = qe.project.getActiveSequence();
@@ -273,16 +301,11 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
           } catch (_) {}
         }
         if (chosenIdx === -1) {
-          // Fallback: pick the track that finishes earliest
-          chosenIdx = emptyTracks[0];
-          for (var m = 1; m < emptyTracks.length; m++) {
-            if (trackEndSec[emptyTracks[m]] < trackEndSec[chosenIdx]) {
-              chosenIdx = emptyTracks[m];
-            }
-          }
+          // Skip rather than overwriting existing audio on a busy track
+          continue;
         }
         var t = new Time();
-        t.seconds = baseSec + evStart;
+        t.seconds = absStart;
         seq.audioTracks[chosenIdx].overwriteClip(projItem, t);
         trackEndSec[chosenIdx] = Math.max(trackEndSec[chosenIdx], evEnd);
         placedCount++;

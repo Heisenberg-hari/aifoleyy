@@ -308,6 +308,72 @@ def ensure_kinetic_sfx_pack(
         flash_zap,
     ))
 
+    # 9. Motion graphics UI pop / cutout blip
+    d9 = 0.18
+    t9 = np.linspace(0, d9, int(sr * d9), endpoint=False)
+    pop_f = 380.0 + 620.0 * (1.0 - np.exp(-45.0 * t9))
+    pop_ph = np.cumsum(2 * np.pi * pop_f / sr)
+    ui_pop = (0.75 * np.sin(pop_ph) + 0.25 * np.sin(2.0 * pop_ph)) * np.minimum(1.0, t9 / 0.002) * np.exp(-26.0 * t9)
+    ui_pop /= np.max(np.abs(ui_pop)) or 1.0
+    specs.append((
+        "mograph_ui_pop_blip",
+        "mograph_ui_pop_blip.wav",
+        "objects",
+        ["mograph", "ui", "pop", "blip", "bubble", "cutout", "reveal", "clean"],
+        d9,
+        ui_pop,
+    ))
+
+    # 10. Motion graphics HUD / radar scan ping
+    d10 = 0.34
+    t10 = np.linspace(0, d10, int(sr * d10), endpoint=False)
+    ping = (0.70 * np.sin(2 * np.pi * 1320.0 * t10) + 0.30 * np.sin(2 * np.pi * 2640.0 * t10)) * np.minimum(1.0, t10 / 0.004) * np.exp(-9.5 * t10)
+    ping /= np.max(np.abs(ping)) or 1.0
+    specs.append((
+        "mograph_hud_radar_ping",
+        "mograph_hud_radar_ping.wav",
+        "objects",
+        ["mograph", "hud", "radar", "scan", "ping", "tech", "digital", "monitor"],
+        d10,
+        ping,
+    ))
+
+    # 11. Motion graphics rapid data tick burst
+    d11 = 0.22
+    t11 = np.linspace(0, d11, int(sr * d11), endpoint=False)
+    ticks = np.zeros_like(t11)
+    for off in (0.0, 0.052, 0.104, 0.156):
+        dt = np.maximum(0.0, t11 - off)
+        mask = t11 >= off
+        tk = (0.65 * np.sin(2 * np.pi * 1950.0 * dt) + 0.35 * rng.normal(0, 1, size=t11.size)) * np.exp(-110.0 * dt)
+        ticks += np.where(mask, tk, 0.0)
+    ticks /= np.max(np.abs(ticks)) or 1.0
+    specs.append((
+        "mograph_data_tick_burst",
+        "mograph_data_tick_burst.wav",
+        "objects",
+        ["mograph", "data", "tick", "counter", "digital", "click", "tech", "fast"],
+        d11,
+        ticks,
+    ))
+
+    # 12. Motion graphics paper tear / cutout rip
+    d12 = 0.24
+    t12 = np.linspace(0, d12, int(sr * d12), endpoint=False)
+    raw_rip = rng.normal(0, 1, size=t12.size)
+    # High-frequency crispy paper texture envelope
+    rip_env = np.minimum(1.0, t12 / 0.008) * np.exp(-11.0 * t12) * (0.6 + 0.4 * np.sin(2 * np.pi * 38.0 * t12))
+    rip = (raw_rip - np.convolve(raw_rip, np.ones(12) / 12.0, mode="same")) * rip_env
+    rip /= np.max(np.abs(rip)) or 1.0
+    specs.append((
+        "mograph_paper_cutout_rip",
+        "mograph_paper_cutout_rip.wav",
+        "objects",
+        ["mograph", "paper", "tear", "rip", "cutout", "collage", "texture"],
+        d12,
+        rip,
+    ))
+
     new_assets: list[SFXAsset] = []
     for asset_id, fname, cat, tags, dur, wav_data in specs:
         fpath = pack_dir / fname

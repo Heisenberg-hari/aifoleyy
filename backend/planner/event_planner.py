@@ -28,6 +28,7 @@ STYLE_PRESETS = {
     "cinematic": {"gain_offset_db": 0.0, "whoosh_pre_roll": 0.15, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "fast_paced": {"gain_offset_db": 0.5, "whoosh_pre_roll": 0.05, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "kinetic": {"gain_offset_db": 0.8, "whoosh_pre_roll": 0.04, "include_transitions": True, "stack_layers": True, "soft_only": False},
+    "sound_engineering": {"gain_offset_db": 0.5, "whoosh_pre_roll": 0.14, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "stylised": {"gain_offset_db": 1.0, "whoosh_pre_roll": 0.18, "include_transitions": True, "stack_layers": True, "soft_only": False},
 }
 
@@ -88,6 +89,8 @@ def plan_sound_events(
     do_stack = multi_layer and cfg["stack_layers"]
     soft_only = cfg.get("soft_only", False)
     is_kinetic = preset == "kinetic"
+    is_fast_only = preset == "fast_paced"
+    is_sound_eng = preset == "sound_engineering"
     is_fast = preset in ("fast_paced", "kinetic")
     db_off = cfg["gain_offset_db"]
     events: list[SoundEvent] = []
@@ -154,8 +157,9 @@ def plan_sound_events(
     # STAGE 2: Scene Elements & Living Things (spanning scene_start -> scene_end)
     # =========================================================================
     elem_spans: list[tuple[float, float, str, str]] = []
+    elem_limit = 3 if is_sound_eng else 2
     for s0, s1, sc in parsed_shots:
-        for eq in sc.element_queries[:2]:
+        for eq in sc.element_queries[:elem_limit]:
             elem_spans.append((s0, s1, eq, sc.elements_caption))
     for s0, s1, q, cap in _merge_spans(elem_spans):
         events.append(
@@ -184,8 +188,9 @@ def plan_sound_events(
     # =========================================================================
     # STAGE 3: Element Actions (within each scene + motion/impact cues)
     # =========================================================================
+    act_limit = 3 if is_sound_eng else 2
     for s0, s1, sc in parsed_shots:
-        for aq in sc.action_queries[:2]:
+        for aq in sc.action_queries[:act_limit]:
             if (is_calm_scene or soft_only) and any(b in aq for b in ("explosion", "gunshot")):
                 continue
             events.append(
@@ -305,8 +310,12 @@ def plan_sound_events(
                 )
                 idx += 1
         elif cue.cue_type == "impact_peak" and not soft_only:
-            if is_kinetic:
-                shutter_q = "shutter camera burst rapid" if cue.intensity >= 0.78 else "flash shutter camera click pop"
+            if is_kinetic or is_sound_eng:
+                shutter_q = (
+                    "shutter camera burst rapid"
+                    if (is_kinetic and cue.intensity >= 0.78)
+                    else ("tactile transient snap click" if is_sound_eng else "flash shutter camera click pop")
+                )
                 events.append(
                     SoundEvent(
                         event_id=f"event_{idx:04d}",
@@ -316,19 +325,20 @@ def plan_sound_events(
                         end_time=min(duration_sec, round(cue.timestamp_sec + 0.28, 4)),
                         event_type="movement_foley",
                         category="objects",
-                        description="Stage 3 Kinetic Shutter Pop",
+                        description="Stage 3 Sound Engineering Transient" if is_sound_eng else "Stage 3 Kinetic Shutter Pop",
                         style=preset,
                         intensity=scaled_int,
                         target_db=round(-16.0 + db_off, 1),
                         highpass_hz=180.0,
                         confidence=cue.confidence,
                         retrieval_query=shutter_q,
-                        generation_prompt=f"Kinetic shutter click: {cap}",
+                        generation_prompt=f"Transient detail: {cap}",
                         layers=["shutter_pop"],
                         visual_caption=cap,
                     )
                 )
                 idx += 1
+            if is_kinetic:
                 kinetic_impacts = (
                     "electric guitar power chord hit",
                     "flash zap light impact",
@@ -336,8 +346,16 @@ def plan_sound_events(
                     "electric guitar palm mute chug",
                 )
                 impact_q = kinetic_impacts[cue_i % len(kinetic_impacts)]
+            elif is_fast_only:
+                mograph_impacts = (
+                    "mograph ui pop blip",
+                    "mograph paper tear cutout",
+                    "mograph hud radar ping",
+                    "flash zap light impact",
+                )
+                impact_q = f"{mograph_impacts[cue_i % len(mograph_impacts)]} {scene_kw}".strip()
             else:
-                impact_q = f"flash reveal hit {scene_kw}".strip() if is_fast else f"heavy impact hit {scene_kw}".strip()
+                impact_q = f"heavy impact hit {scene_kw}".strip()
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
@@ -350,7 +368,7 @@ def plan_sound_events(
                     description="Stage 3 Hero Action Impact",
                     style=preset,
                     intensity=scaled_int,
-                    target_db=round((-11.5 if is_kinetic else -12.0) + db_off, 1),
+                    target_db=round((-11.0 if (is_kinetic or is_sound_eng) else -12.0) + db_off, 1),
                     highpass_hz=None,
                     confidence=cue.confidence,
                     retrieval_query=impact_q,
@@ -360,7 +378,7 @@ def plan_sound_events(
                 )
             )
             idx += 1
-        elif cue.cue_type == "motion_burst" and (cue_captions is None or scene_kw or is_fast):
+        elif cue.cue_type == "motion_burst" and (cue_captions is None or scene_kw or is_fast or is_sound_eng):
             onset = max(0.0, round(cue.timestamp_sec - cfg["whoosh_pre_roll"] * 0.5, 4))
             if is_kinetic and not scene_kw:
                 kinetic_bursts = (
@@ -370,6 +388,14 @@ def plan_sound_events(
                     "short whoosh swipe",
                 )
                 foley_q = kinetic_bursts[cue_i % len(kinetic_bursts)]
+            elif is_fast_only and not scene_kw:
+                mograph_bursts = (
+                    "mograph data tick digital",
+                    "mograph ui pop blip",
+                    "mograph paper tear cutout",
+                    "short whoosh swipe",
+                )
+                foley_q = mograph_bursts[cue_i % len(mograph_bursts)]
             else:
                 foley_q = " ".join(scene_kw.split()[:2]) if scene_kw else ("short whoosh swipe" if is_fast else "movement swing whoosh foley")
             events.append(
@@ -384,7 +410,7 @@ def plan_sound_events(
                     description="Stage 3 Motion Action Foley",
                     style=preset,
                     intensity=scaled_int,
-                    target_db=round((-18.0 if is_kinetic else -22.0) + db_off, 1),
+                    target_db=round((-18.0 if (is_kinetic or is_fast_only) else -22.0) + db_off, 1),
                     highpass_hz=85.0,
                     confidence=cue.confidence,
                     retrieval_query=foley_q,
@@ -467,8 +493,20 @@ def plan_sound_events(
                 )
             )
         else:
-            whoosh_end = min(duration_sec, round(cue.timestamp_sec + 0.22, 4)) if is_fast else min(duration_sec, cue.end_sec)
-            whoosh_q = "soft slow whoosh" if soft_only else ("short whoosh swipe" if is_fast else "cinematic transition whoosh sweep")
+            if is_fast_only:
+                mograph_cuts = (
+                    ("mograph paper tear cutout", 0.24, -15.5, "objects"),
+                    ("short whoosh swipe", 0.22, -18.0, "cinematic"),
+                    ("mograph ui pop blip", 0.20, -15.0, "objects"),
+                    ("mograph hud radar ping", 0.30, -16.0, "objects"),
+                )
+                whoosh_q, cut_dur, cut_db, cut_cat = mograph_cuts[cut_idx % len(mograph_cuts)]
+                whoosh_end = min(duration_sec, round(cue.timestamp_sec + cut_dur, 4))
+            else:
+                whoosh_end = min(duration_sec, cue.end_sec)
+                whoosh_q = "soft slow whoosh" if soft_only else "cinematic transition whoosh sweep"
+                cut_db = -26.0 if soft_only else -19.0
+                cut_cat = "cinematic"
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
@@ -477,11 +515,11 @@ def plan_sound_events(
                     onset_time=cue.timestamp_sec,
                     end_time=whoosh_end,
                     event_type="transition_whoosh",
-                    category="cinematic",
-                    description="Stage 4 Cut Transition Whoosh",
+                    category=cut_cat,
+                    description="Stage 4 Motion Graphics Cut" if is_fast_only else "Stage 4 Cut Transition Whoosh",
                     style=preset,
                     intensity=scaled_int,
-                    target_db=round((-26.0 if soft_only else -19.0) + db_off, 1),
+                    target_db=round(cut_db + db_off, 1),
                     highpass_hz=85.0,
                     confidence=cue.confidence,
                     retrieval_query=whoosh_q,
