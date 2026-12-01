@@ -110,13 +110,14 @@ class ClapSFXMatcher:
         inputs = self._processor(text=[text], return_tensors="pt", padding=True).to(self.device)
         with torch.no_grad():
             feats = self._model.get_text_features(**inputs)
-        vec = feats[0].float().cpu().numpy()
+        tensor = feats.pooler_output[0] if hasattr(feats, "pooler_output") and feats.pooler_output is not None else feats[0]
+        vec = tensor.float().cpu().numpy().reshape(-1)
         norm = np.linalg.norm(vec)
         return (vec / norm) if norm > 1e-8 else vec
 
     def _encode_audio(self, file_path: str | Path) -> np.ndarray | None:
         key = str(Path(file_path).resolve())
-        if key in self._audio_emb_cache:
+        if key in self._audio_emb_cache and self._audio_emb_cache[key].ndim == 1:
             return self._audio_emb_cache[key]
         if not self._ensure_loaded():
             return None
@@ -131,7 +132,8 @@ class ClapSFXMatcher:
             }
         with torch.no_grad():
             feats = self._model.get_audio_features(**inputs)
-        vec = feats[0].float().cpu().numpy()
+        tensor = feats.pooler_output[0] if hasattr(feats, "pooler_output") and feats.pooler_output is not None else feats[0]
+        vec = tensor.float().cpu().numpy().reshape(-1)
         norm = np.linalg.norm(vec)
         emb = (vec / norm) if norm > 1e-8 else vec
         self._audio_emb_cache[key] = emb.astype(np.float32)
@@ -152,7 +154,7 @@ class ClapSFXMatcher:
             key = str(Path(asset.file_path).resolve())
             had_cached = key in self._audio_emb_cache
             aud_emb = self._encode_audio(asset.file_path)
-            if aud_emb is not None:
+            if aud_emb is not None and aud_emb.shape == text_emb.shape:
                 if not had_cached:
                     cache_dirty = True
                 clap_sim = float(np.dot(text_emb, aud_emb))

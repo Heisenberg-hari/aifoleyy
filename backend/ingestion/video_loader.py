@@ -67,7 +67,8 @@ def extract_frames(
     meta = inspect_video(video_path)
     cap = cv2.VideoCapture(str(video_path))
     samples: list[VideoSample] = []
-    step = max(1, int(round(meta.fps / sample_fps))) if meta.fps > 0 else 1
+    eff_sample_fps = min(sample_fps, meta.fps) if meta.fps > 0 else sample_fps
+    step = max(1, int(round(meta.fps / eff_sample_fps))) if (meta.fps > 0 and eff_sample_fps > 0) else 1
 
     start_sec = max(0.0, float(in_sec)) if in_sec is not None else 0.0
     end_sec = min(meta.duration_sec, float(out_sec)) if (out_sec is not None and out_sec > start_sec) else meta.duration_sec
@@ -84,9 +85,12 @@ def extract_frames(
                 break
             if (idx - start_frame) % step == 0:
                 h, w = frame_bgr.shape[:2]
-                if w > target_width > 0:
-                    new_h = max(1, int(round(h * (target_width / w))))
-                    frame_bgr = cv2.resize(frame_bgr, (target_width, new_h), interpolation=cv2.INTER_AREA)
+                max_dim = max(h, w)
+                if max_dim > target_width > 0:
+                    scale = target_width / float(max_dim)
+                    new_w = max(1, int(round(w * scale)))
+                    new_h = max(1, int(round(h * scale)))
+                    frame_bgr = cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
                 rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
                 ts = round((idx - start_frame) / meta.fps, 4) if meta.fps > 0 else 0.0
                 samples.append(VideoSample(frame_idx=idx, timestamp_sec=ts, rgb=rgb))

@@ -27,6 +27,19 @@ function _findClipMedia(seq) {
     posSec = seq.getPlayerPosition().seconds;
   } catch (_) {}
 
+  var seqInSec = -1;
+  var seqOutSec = -1;
+  var seqInTicks = "0";
+  try {
+    var tIn = seq.getInPointAsTime();
+    var tOut = seq.getOutPointAsTime();
+    if (tIn && tOut && tOut.seconds > tIn.seconds) {
+      seqInSec = tIn.seconds;
+      seqOutSec = tOut.seconds;
+      seqInTicks = tIn.ticks;
+    }
+  } catch (_) {}
+
   var fallback = null;
   for (var t = 0; t < seq.videoTracks.numTracks; t++) {
     var track = seq.videoTracks[t];
@@ -40,21 +53,40 @@ function _findClipMedia(seq) {
       } catch (_) {}
       if (!mp) continue;
 
+      var cStart = clip.start ? clip.start.seconds : 0;
+      var cEnd = clip.end ? clip.end.seconds : 0;
+      var cIn = clip.inPoint ? clip.inPoint.seconds : 0;
+      var cOut = clip.outPoint ? clip.outPoint.seconds : 0;
+
+      // If sequence In-to-Out marks are set and overlap this clip, trim to that exact range
+      var useIn = cIn;
+      var useOut = cOut;
+      var useTicks = clip.start ? clip.start.ticks : "0";
+      var overlapsInOut = (seqInSec >= 0 && seqOutSec > seqInSec && cEnd > seqInSec && cStart < seqOutSec);
+      if (overlapsInOut) {
+        var offsetIn = Math.max(0, seqInSec - cStart);
+        var span = Math.min(cEnd, seqOutSec) - Math.max(cStart, seqInSec);
+        useIn = cIn + offsetIn;
+        useOut = useIn + Math.max(0.2, span);
+        useTicks = (seqInSec >= cStart) ? seqInTicks : useTicks;
+      }
+
       var info = {
         mediaPath: mp,
-        startTicks: clip.start ? clip.start.ticks : "0",
-        inPointSec: clip.inPoint ? clip.inPoint.seconds : 0,
-        outPointSec: clip.outPoint ? clip.outPoint.seconds : 0
+        startTicks: useTicks,
+        inPointSec: useIn,
+        outPointSec: useOut
       };
+      if (overlapsInOut) {
+        return info;
+      }
       try {
         if (clip.isSelected && clip.isSelected()) {
           return info;
         }
       } catch (_) {}
-      if (posSec >= 0 && clip.start && clip.end) {
-        if (posSec >= clip.start.seconds && posSec <= clip.end.seconds) {
-          return info;
-        }
+      if (posSec >= 0 && posSec >= cStart && posSec <= cEnd) {
+        return info;
       }
       if (!fallback) {
         fallback = info;
