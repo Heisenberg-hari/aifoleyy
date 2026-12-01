@@ -45,6 +45,7 @@ def run_autofoley_pipeline(
     clip_in_sec: float | None = None,
     clip_out_sec: float | None = None,
     sequence_fps: float | None = None,
+    render_preview: bool = True,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run the full local-first AutoFoley MVP pipeline on a video file."""
@@ -279,8 +280,11 @@ def run_autofoley_pipeline(
 
     _report(88, "Mixing 5-track stems & Premiere timeline...")
     track_stems = export_track_stems(manifest_events, meta.duration_sec, out_root / "tracks")
-    mixed_wav = mix_sfx_timeline(manifest_events, meta.duration_sec, out_root / "mixed_sfx.wav")
-    preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
+    mixed_wav: Path | None = None
+    preview_mp4: Path | None = None
+    if render_preview:
+        mixed_wav = mix_sfx_timeline(manifest_events, meta.duration_sec, out_root / "mixed_sfx.wav")
+        preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
     premiere_xml = export_premiere_xml(
         manifest_events,
         fps=float(sequence_fps) if (sequence_fps and sequence_fps > 0) else meta.fps,
@@ -299,8 +303,8 @@ def run_autofoley_pipeline(
         "event_count": len(manifest_events),
         "reusable_sfx_dir": str(reusable_dir),
         "track_stems": track_stems,
-        "mixed_audio_wav": str(mixed_wav),
-        "preview_video_mp4": str(preview_mp4),
+        "mixed_audio_wav": str(mixed_wav) if mixed_wav else "",
+        "preview_video_mp4": str(preview_mp4) if preview_mp4 else "",
         "premiere_xml": str(premiere_xml),
         "events": manifest_events,
     }
@@ -324,6 +328,7 @@ class ProcessVideoRequest(BaseModel):
     clip_in_sec: float | None = None
     clip_out_sec: float | None = None
     sequence_fps: float | None = None
+    render_preview: bool = True
     job_id: str | None = None
 
 
@@ -401,6 +406,7 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
             clip_in_sec=req.clip_in_sec,
             clip_out_sec=req.clip_out_sec,
             sequence_fps=req.sequence_fps,
+            render_preview=req.render_preview,
             progress_cb=_on_progress,
         )
     except Exception as exc:

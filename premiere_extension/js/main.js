@@ -515,6 +515,7 @@
           clip_in_sec: clipInSec,
           clip_out_sec: clipOutSec,
           sequence_fps: seqFps,
+          render_preview: false,
           job_id: jobId
         })
       });
