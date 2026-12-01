@@ -276,6 +276,23 @@ class ProcessVideoRequest(BaseModel):
     video_path: str = Field(..., description="Local path to input video clip")
     out_dir: str = Field(str(ROOT / "data" / "manifests" / "latest"))
     preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|stylised)$")
+    use_freesound: bool = False
+    custom_sfx_dir: str | None = None
+    use_vlm: bool = False
+    multi_layer: bool = True
+    use_clap: bool = False
+
+
+class FeedbackRequest(BaseModel):
+    clip_name: str
+    event_id: str
+    event_type: str
+    visual_caption: str = ""
+    retrieval_query: str = ""
+    asset_id: str
+    asset_tags: list[str] = Field(default_factory=list)
+    label: int = Field(..., ge=0, le=1)
+    preset: str = "balanced"
 
 
 app = FastAPI(title="AutoFoley AI Backend", version="0.1.0")
@@ -298,4 +315,29 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
     vp = Path(req.video_path)
     if not vp.exists():
         raise HTTPException(status_code=404, detail=f"Video not found: {vp}")
-    return run_autofoley_pipeline(vp, req.out_dir, preset=req.preset)
+    return run_autofoley_pipeline(
+        vp,
+        req.out_dir,
+        preset=req.preset,
+        use_freesound=req.use_freesound,
+        custom_sfx_dir=req.custom_sfx_dir,
+        use_vlm=req.use_vlm,
+        multi_layer=req.multi_layer,
+        use_clap=req.use_clap,
+    )
+
+
+@app.post("/feedback")
+def log_feedback(req: FeedbackRequest) -> dict[str, Any]:
+    reranker = FeedbackReranker(ROOT / "sfx_library" / "feedback")
+    return reranker.log_feedback(
+        clip_name=req.clip_name,
+        event_id=req.event_id,
+        event_type=req.event_type,
+        visual_caption=req.visual_caption,
+        retrieval_query=req.retrieval_query,
+        asset_id=req.asset_id,
+        asset_tags=req.asset_tags,
+        label=req.label,
+        preset=req.preset,
+    )
