@@ -316,6 +316,12 @@ class FeedbackRequest(BaseModel):
     preset: str = "balanced"
 
 
+class GenerateSFXRequest(BaseModel):
+    prompt: str = Field(..., min_length=2, description="Text description of SFX to generate")
+    duration_sec: float = Field(2.5, ge=1.0, le=5.0)
+    reusable_sfx_dir: str | None = None
+
+
 app = FastAPI(title="AutoFoley AI Backend", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -363,3 +369,28 @@ def log_feedback(req: FeedbackRequest) -> dict[str, Any]:
         label=req.label,
         preset=req.preset,
     )
+
+
+@app.post("/generate-sfx")
+def generate_sfx_from_text(req: GenerateSFXRequest) -> dict[str, Any]:
+    target_dir = Path(req.reusable_sfx_dir) if req.reusable_sfx_dir else (ROOT / "sfx_library" / "reusable_sfx")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    slug = "".join(c if c.isalnum() else "_" for c in req.prompt.lower()).strip("_")[:36] or "custom_sfx"
+    out_wav = target_dir / f"gen_{slug}.wav"
+    gen = AudioLDMSFXGenerator(cache_dir=target_dir)
+    try:
+        generated = gen.generate_sfx(req.prompt, out_wav, duration_sec=req.duration_sec)
+    finally:
+        gen.unload()
+    if generated is None or not generated.exists():
+        raise HTTPException(
+            status_code=503,
+            detail="AudioLDM model weights not cached or unavailable offline.",
+        )
+    return {
+        "ok": True,
+        "asset_id": generated.stem,
+        "wav_path": str(generated),
+        "prompt": req.prompt,
+        "duration_sec": req.duration_sec,
+    }

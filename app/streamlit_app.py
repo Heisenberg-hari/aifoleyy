@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from backend.audio import AudioLDMSFXGenerator  # noqa: E402
 from backend.main import run_autofoley_pipeline  # noqa: E402
 from backend.retrieval import FeedbackReranker  # noqa: E402
 
@@ -286,3 +287,20 @@ for ev in events[:24]:
             preset=manifest.get("preset", preset),
         )
         st.toast(f"Saved 👎 for {ev['selected_asset']['asset_id']} (Total: {res['total']})")
+
+with st.expander("✨ Generate Custom SFX from Text (AudioLDM)"):
+    sfx_prompt = st.text_input("Describe the SFX", placeholder="e.g. heavy footsteps on wooden floor")
+    sfx_dur = st.slider("Duration (sec)", 1.0, 5.0, 2.5, 0.5)
+    if st.button("Generate SFX") and sfx_prompt.strip():
+        reusable_dir = ROOT / "sfx_library" / "reusable_sfx"
+        gen = AudioLDMSFXGenerator(cache_dir=reusable_dir)
+        with st.spinner("Generating SFX..."):
+            try:
+                out_p = gen.generate_sfx(sfx_prompt.strip(), reusable_dir / "custom_gen.wav", duration_sec=sfx_dur)
+            finally:
+                gen.unload()
+        if out_p and out_p.exists():
+            st.success(f"Saved to reusable library: {out_p.name}")
+            st.audio(str(out_p))
+        else:
+            st.warning("AudioLDM weights are not fully cached yet; finish caching `cvssp/audioldm-s-full-v2` first.")

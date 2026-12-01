@@ -52,6 +52,27 @@ function getPluginStoragePath() {
   }
 }
 
+function importAndPlaceSingleSfx(wavPath, trackIndex) {
+  try {
+    var seq = app.project.activeSequence;
+    var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
+    var before = targetBin.children.numItems;
+    app.project.importFiles([wavPath], true, targetBin, false);
+    var after = targetBin.children.numItems;
+    var placed = false;
+    if (after > before && seq && seq.audioTracks) {
+      var idx = Math.min(Math.max(0, trackIndex || 2), seq.audioTracks.numTracks - 1);
+      var projItem = targetBin.children[after - 1];
+      var pos = seq.getPlayerPosition ? seq.getPlayerPosition() : 0;
+      seq.audioTracks[idx].overwriteClip(projItem, pos);
+      placed = true;
+    }
+    return JSON.stringify({ ok: true, placed: placed });
+  } catch (e) {
+    return JSON.stringify({ ok: false, error: String(e) });
+  }
+}
+
 function importAutoFoleyOutputs(xmlPath, stemsJson) {
   try {
     var seq = app.project.activeSequence;

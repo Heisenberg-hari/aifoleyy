@@ -29,6 +29,49 @@
     }
   });
 
+  document.getElementById("genSfxBtn").addEventListener("click", async () => {
+    const base = apiUrlEl.value.replace(/\/$/, "");
+    const prompt = document.getElementById("sfxPrompt").value.trim();
+    if (!prompt) {
+      setStatus("Enter an SFX description (e.g. 'heavy footsteps on wood').");
+      return;
+    }
+    setStatus("Generating SFX from text: '" + prompt + "'...");
+    const pluginSfxDir = await new Promise((resolve) => {
+      cs.evalScript("getPluginStoragePath()", (res) => {
+        try {
+          const p = JSON.parse(res);
+          resolve(p.ok ? p.sfxDir : null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
+    try {
+      const r = await fetch(base + "/generate-sfx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: prompt, duration_sec: 2.5, reusable_sfx_dir: pluginSfxDir })
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        setStatus("Generate error: " + (data.detail || r.statusText));
+        return;
+      }
+      const wavArg = escapeJsStr(data.wav_path);
+      cs.evalScript(`importAndPlaceSingleSfx('${wavArg}', 2)`, (impRes) => {
+        try {
+          const imp = JSON.parse(impRes);
+          setStatus(imp.placed ? ("Placed generated SFX at playhead: " + data.asset_id) : ("Saved SFX: " + data.asset_id));
+        } catch (_) {
+          setStatus("Saved SFX: " + data.asset_id);
+        }
+      });
+    } catch (e) {
+      setStatus("Generate failed: " + e.message);
+    }
+  });
+
   document.getElementById("runBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
     let vp = videoPathEl.value.trim();
