@@ -449,6 +449,7 @@
     let clipStartTicks = "0";
     let clipInSec = null;
     let clipOutSec = null;
+    let seqFps = null;
     let detectErr = "";
     if (!vp) {
       setStatus("Detecting active sequence clip...");
@@ -468,6 +469,9 @@
         if (typeof detected.inPointSec === "number" && typeof detected.outPointSec === "number" && detected.outPointSec > detected.inPointSec) {
           clipInSec = detected.inPointSec;
           clipOutSec = detected.outPointSec;
+        }
+        if (typeof detected.sequenceFps === "number" && detected.sequenceFps > 0) {
+          seqFps = detected.sequenceFps;
         }
       } else {
         detectErr = (detected && detected.error) || "No active clip detected.";
@@ -510,6 +514,7 @@
           reusable_sfx_dir: pluginSfxDir,
           clip_in_sec: clipInSec,
           clip_out_sec: clipOutSec,
+          sequence_fps: seqFps,
           job_id: jobId
         })
       });

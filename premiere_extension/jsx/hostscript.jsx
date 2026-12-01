@@ -21,6 +21,18 @@ function _findOrCreateBin(parentBin, binName) {
   return parentBin.createBin(binName);
 }
 
+// Return only tracks with no clips anywhere in the sequence. overwriteClip()
+// replaces timeline media, so generated audio must never target a busy track.
+function _getEmptyAudioTrackIndices(seq, count) {
+  var indices = [];
+  if (!seq || !seq.audioTracks) return indices;
+  for (var i = 0; i < seq.audioTracks.numTracks && indices.length < count; i++) {
+    var track = seq.audioTracks[i];
+    if (track && track.clips && track.clips.numItems === 0) indices.push(i);
+  }
+  return indices;
+}
+
 function _findClipMedia(seq) {
   var posSec = -1;
   try {
@@ -106,7 +118,14 @@ function getActiveSequenceInfo() {
     if (!found) {
       return '{"ok":false,"error":"No video clip with a media file found in sequence ' + _esc(seq.name) + '."}';
     }
-    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '","inPointSec":' + found.inPointSec + ',"outPointSec":' + found.outPointSec + '}';
+    var seqFps = 0;
+    try {
+      var tb = Number(seq.timebase);
+      if (tb > 0) {
+        seqFps = Math.round((254016000000 / tb) * 1000) / 1000;
+      }
+    } catch (_) {}
+    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '","inPointSec":' + found.inPointSec + ',"outPointSec":' + found.outPointSec + ',"sequenceFps":' + seqFps + '}';
   } catch (e) {
     return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
@@ -133,7 +152,11 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
     var after = targetBin.children.numItems;
     var placed = false;
     if (after > before && seq && seq.audioTracks) {
-      var idx = Math.min(Math.max(0, trackIndex || 2), seq.audioTracks.numTracks - 1);
+      var empty = _getEmptyAudioTrackIndices(seq, 1);
+      if (empty.length === 0) {
+        return '{"ok":false,"placed":false,"error":"No empty audio track is available. Add an empty audio track and try again; existing audio was left untouched."}';
+      }
+      var idx = empty[0];
       var projItem = targetBin.children[after - 1];
       var pos = seq.getPlayerPosition ? seq.getPlayerPosition() : 0;
       seq.audioTracks[idx].overwriteClip(projItem, pos);
@@ -151,12 +174,19 @@ function importAutoFoleyOutputs(xmlPath, stemsJson, startTicks) {
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
     var stems = stemsJson ? eval("(" + stemsJson + ")") : {};
     var trackOrder = [
-      "Audio 1 - Music",
       "Audio 2 - Ambience",
       "Audio 3 - Foley",
       "Audio 4 - Hero SFX",
       "Audio 5 - Transitions & Weight"
     ];
+    var needed = 0;
+    for (var n = 0; n < trackOrder.length; n++) {
+      if (stems.hasOwnProperty(trackOrder[n]) && stems[trackOrder[n]]) needed++;
+    }
+    var emptyTracks = _getEmptyAudioTrackIndices(seq, needed);
+    if (emptyTracks.length < needed) {
+      return '{"ok":false,"placedTracks":0,"error":"Need ' + needed + ' empty audio tracks to place the generated stems safely. Add empty tracks and retry; existing audio was left untouched."}';
+    }
     var placedCount = 0;
     var placeAt = startTicks || "0";
     for (var t = 0; t < trackOrder.length; t++) {
@@ -165,9 +195,9 @@ function importAutoFoleyOutputs(xmlPath, stemsJson, startTicks) {
       var before = targetBin.children.numItems;
       app.project.importFiles([stems[key]], true, targetBin, false);
       var after = targetBin.children.numItems;
-      if (after > before && seq && seq.audioTracks && t < seq.audioTracks.numTracks) {
+      if (after > before && seq && seq.audioTracks) {
         var projItem = targetBin.children[after - 1];
-        seq.audioTracks[t].overwriteClip(projItem, placeAt);
+        seq.audioTracks[emptyTracks[placedCount]].overwriteClip(projItem, placeAt);
         placedCount++;
       }
     }

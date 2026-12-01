@@ -44,6 +44,7 @@ def run_autofoley_pipeline(
     reusable_sfx_dir: str | Path | None = None,
     clip_in_sec: float | None = None,
     clip_out_sec: float | None = None,
+    sequence_fps: float | None = None,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run the full local-first AutoFoley MVP pipeline on a video file."""
@@ -282,7 +283,7 @@ def run_autofoley_pipeline(
     preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
     premiere_xml = export_premiere_xml(
         manifest_events,
-        fps=meta.fps,
+        fps=float(sequence_fps) if (sequence_fps and sequence_fps > 0) else meta.fps,
         duration_sec=meta.duration_sec,
         out_xml=out_root / "timeline_premiere.xml",
     )
@@ -322,6 +323,7 @@ class ProcessVideoRequest(BaseModel):
     reusable_sfx_dir: str | None = None
     clip_in_sec: float | None = None
     clip_out_sec: float | None = None
+    sequence_fps: float | None = None
     job_id: str | None = None
 
 
@@ -398,6 +400,7 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
             reusable_sfx_dir=req.reusable_sfx_dir,
             clip_in_sec=req.clip_in_sec,
             clip_out_sec=req.clip_out_sec,
+            sequence_fps=req.sequence_fps,
             progress_cb=_on_progress,
         )
     except Exception as exc:
