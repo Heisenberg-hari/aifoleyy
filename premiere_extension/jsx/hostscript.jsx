@@ -232,8 +232,8 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
       if (evEnd0 > maxEndSec) maxEndSec = evEnd0;
     }
 
-    var emptyTracks = _getEmptyAudioTrackIndices(seq, 4, baseSec, maxEndSec);
-    // Never fall back to busy tracks; add genuinely empty tracks via QE if needed
+    var emptyTracks = _getEmptyAudioTrackIndices(seq, 999, baseSec, maxEndSec);
+    // Never fall back to busy tracks; add genuinely empty tracks via QE only if < 4 free tracks exist
     if (emptyTracks.length < 4) {
       try {
         app.enableQE();
@@ -275,12 +275,12 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
         var absEnd = baseSec + evEnd;
         var prefIdx = trackMap.hasOwnProperty(ev.track) ? trackMap[ev.track] : emptyTracks[emptyTracks.length - 1];
         var chosenIdx = -1;
-        if (trackEndSec[prefIdx] <= evStart + 0.02 && _isTrackRangeFree(seq.audioTracks[prefIdx], absStart, absEnd)) {
+        if (trackEndSec[prefIdx] <= evStart + 0.04 && _isTrackRangeFree(seq.audioTracks[prefIdx], absStart, absEnd)) {
           chosenIdx = prefIdx;
         } else {
           for (var j = 0; j < emptyTracks.length; j++) {
             var cand = emptyTracks[j];
-            if (trackEndSec[cand] <= evStart + 0.02 && _isTrackRangeFree(seq.audioTracks[cand], absStart, absEnd)) {
+            if (trackEndSec[cand] <= evStart + 0.04 && _isTrackRangeFree(seq.audioTracks[cand], absStart, absEnd)) {
               chosenIdx = cand;
               break;
             }
