@@ -168,47 +168,52 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
   }
 }
 
-function importAutoFoleyOutputs(xmlPath, stemsJson, startTicks) {
+function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
   try {
     var seq = app.project.activeSequence;
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
-    var stems = stemsJson ? eval("(" + stemsJson + ")") : {};
-    var trackOrder = [
-      "Audio 2 - Ambience",
-      "Audio 3 - Foley",
-      "Audio 4 - Hero SFX",
-      "Audio 5 - Transitions & Weight"
-    ];
-    var needed = 0;
-    for (var n = 0; n < trackOrder.length; n++) {
-      if (stems.hasOwnProperty(trackOrder[n]) && stems[trackOrder[n]]) needed++;
-    }
-    var emptyTracks = _getEmptyAudioTrackIndices(seq, needed);
+    var events = eventsJson ? eval("(" + eventsJson + ")") : [];
+    var emptyTracks = _getEmptyAudioTrackIndices(seq, 4);
     if (emptyTracks.length === 0 && seq && seq.audioTracks && seq.audioTracks.numTracks > 1) {
       for (var k = 1; k < seq.audioTracks.numTracks; k++) {
         emptyTracks.push(k);
       }
     }
+    if (!seq || !seq.audioTracks || emptyTracks.length === 0) {
+      return '{"ok":false,"placedClips":0,"error":"No empty audio tracks available."}';
+    }
+
+    var baseTime = new Time();
+    baseTime.ticks = String(startTicks || "0");
+    var baseSec = baseTime.seconds || 0;
+
+    var trackMap = {
+      "Audio 2 - Ambience": emptyTracks[0],
+      "Audio 3 - Foley": emptyTracks[Math.min(1, emptyTracks.length - 1)],
+      "Audio 4 - Hero SFX": emptyTracks[Math.min(2, emptyTracks.length - 1)],
+      "Audio 5 - Transitions & Weight": emptyTracks[Math.min(3, emptyTracks.length - 1)]
+    };
+
     var placedCount = 0;
-    var placeTime = new Time();
-    placeTime.ticks = String(startTicks || "0");
-    for (var t = 0; t < trackOrder.length; t++) {
-      var key = trackOrder[t];
-      if (!stems.hasOwnProperty(key) || !stems[key]) continue;
+    for (var i = 0; i < events.length; i++) {
+      var ev = events[i];
+      if (!ev || !ev.wav) continue;
       var before = targetBin.children.numItems;
-      app.project.importFiles([stems[key]], true, targetBin, false);
+      app.project.importFiles([ev.wav], true, targetBin, false);
       var after = targetBin.children.numItems;
-      if (after > before && seq && seq.audioTracks && emptyTracks.length > 0) {
+      if (after > before) {
         var projItem = targetBin.children[after - 1];
-        var trkIdx = emptyTracks[Math.min(placedCount, emptyTracks.length - 1)];
-        seq.audioTracks[trkIdx].overwriteClip(projItem, placeTime);
+        var trkIdx = trackMap.hasOwnProperty(ev.track) ? trackMap[ev.track] : emptyTracks[emptyTracks.length - 1];
+        var t = new Time();
+        t.seconds = baseSec + (Number(ev.start) || 0);
+        seq.audioTracks[trkIdx].overwriteClip(projItem, t);
         placedCount++;
       }
     }
     if (xmlPath) {
       app.project.importFiles([xmlPath], true, targetBin, false);
     }
-    return '{"ok":true,"placedTracks":' + placedCount + ',"bin":"AutoFoley SFX"}';
+    return '{"ok":true,"placedClips":' + placedCount + ',"bin":"AutoFoley SFX"}';
   } catch (e) {
     return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
