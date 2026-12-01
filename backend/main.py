@@ -80,7 +80,7 @@ def run_autofoley_pipeline(
     meta, samples = extract_frames(
         video_path, sample_fps=24.0, target_width=160, in_sec=clip_in_sec, out_sec=clip_out_sec
     )
-    if preset == "fast_paced":
+    if preset in ("fast_paced", "kinetic"):
         cues = analyze_visual_cues(samples, cut_threshold=0.32, motion_z_threshold=1.10, min_gap_sec=0.18)
     else:
         cues = analyze_visual_cues(samples)
@@ -337,7 +337,7 @@ def run_autofoley_pipeline(
 class ProcessVideoRequest(BaseModel):
     video_path: str = Field(..., description="Local path to input video clip")
     out_dir: str = Field(str(ROOT / "data" / "manifests" / "latest"))
-    preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|fast_paced|stylised)$")
+    preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|fast_paced|kinetic|stylised)$")
     use_freesound: bool = False
     custom_sfx_dir: str | None = None
     use_vlm: bool = False

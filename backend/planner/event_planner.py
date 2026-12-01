@@ -27,6 +27,7 @@ STYLE_PRESETS = {
     "balanced": {"gain_offset_db": -1.5, "whoosh_pre_roll": 0.10, "include_transitions": True, "stack_layers": False, "soft_only": False},
     "cinematic": {"gain_offset_db": 0.0, "whoosh_pre_roll": 0.15, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "fast_paced": {"gain_offset_db": 0.5, "whoosh_pre_roll": 0.05, "include_transitions": True, "stack_layers": True, "soft_only": False},
+    "kinetic": {"gain_offset_db": 0.8, "whoosh_pre_roll": 0.04, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "stylised": {"gain_offset_db": 1.0, "whoosh_pre_roll": 0.18, "include_transitions": True, "stack_layers": True, "soft_only": False},
 }
 
@@ -86,7 +87,8 @@ def plan_sound_events(
     cfg = STYLE_PRESETS.get(preset, STYLE_PRESETS["balanced"])
     do_stack = multi_layer and cfg["stack_layers"]
     soft_only = cfg.get("soft_only", False)
-    is_fast = preset == "fast_paced"
+    is_kinetic = preset == "kinetic"
+    is_fast = preset in ("fast_paced", "kinetic")
     db_off = cfg["gain_offset_db"]
     events: list[SoundEvent] = []
     idx = 1
@@ -137,8 +139,8 @@ def plan_sound_events(
                 description=f"Stage 1 Scene Ambience ({q})",
                 style=preset,
                 intensity=0.60,
-                target_db=round(-17.0 + db_off, 1),
-                highpass_hz=85.0,
+                target_db=round((-24.0 if is_kinetic else -17.0) + db_off, 1),
+                highpass_hz=120.0 if is_kinetic else 85.0,
                 confidence=0.92,
                 retrieval_query=q,
                 generation_prompt=f"Scene ambience: {cap}",
@@ -252,13 +254,36 @@ def plan_sound_events(
         scaled_int = round(min(1.0, cue.intensity), 3)
 
         if cue.cue_type == "impact_peak" and not soft_only:
+            if is_kinetic:
+                events.append(
+                    SoundEvent(
+                        event_id=f"event_{idx:04d}",
+                        track=TRACK_FOLEY,
+                        start_time=cue.timestamp_sec,
+                        onset_time=cue.timestamp_sec,
+                        end_time=min(duration_sec, round(cue.timestamp_sec + 0.25, 4)),
+                        event_type="movement_foley",
+                        category="objects",
+                        description="Stage 3 Kinetic Shutter Pop",
+                        style=preset,
+                        intensity=scaled_int,
+                        target_db=round(-17.0 + db_off, 1),
+                        highpass_hz=180.0,
+                        confidence=cue.confidence,
+                        retrieval_query="camera shutter click pop",
+                        generation_prompt=f"Kinetic shutter click: {cap}",
+                        layers=["shutter_pop"],
+                        visual_caption=cap,
+                    )
+                )
+                idx += 1
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
                     track=TRACK_HERO,
                     start_time=cue.timestamp_sec,
                     onset_time=cue.timestamp_sec,
-                    end_time=min(duration_sec, cue.end_sec),
+                    end_time=min(duration_sec, round(cue.timestamp_sec + 0.40, 4)) if is_fast else min(duration_sec, cue.end_sec),
                     event_type="action_impact",
                     category="impacts",
                     description="Stage 3 Hero Action Impact",
