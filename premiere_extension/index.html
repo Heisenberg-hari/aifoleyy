@@ -2,120 +2,223 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>AutoFoley AI · Premiere Pro</title>
+  <title>AutoFoley</title>
   <style>
+    * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 14px;
-      background: #141820; color: #e2e8f0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 12px;
+      margin: 0;
+      padding: 12px;
+      background: #1d1d1d;
+      color: #d4d4d4;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 11.5px;
+      line-height: 1.4;
     }
-    h2 { margin: 0 0 4px; font-size: 15px; color: #f8fafc; }
-    .sub { color: #94a3b8; margin-bottom: 12px; font-size: 11px; }
-    label { display: block; margin: 8px 0 4px; color: #cbd5e1; font-weight: 600; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #2e2e2e;
+    }
+    .brand {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f3f3f3;
+      letter-spacing: 0.01em;
+    }
+    .ver {
+      font-size: 10px;
+      color: #7c7c7c;
+    }
+    label {
+      display: block;
+      margin: 10px 0 4px;
+      color: #9e9e9e;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
     input[type="text"], input[type="email"], input[type="password"], select {
-      width: 100%; box-sizing: border-box;
-      background: #0b0f17; color: #f8fafc;
-      border: 1px solid #334155; border-radius: 6px; padding: 7px 8px; font-size: 12px;
+      width: 100%;
+      background: #141414;
+      color: #ececec;
+      border: 1px solid #383838;
+      border-radius: 3px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      outline: none;
     }
-    .row { display: flex; gap: 6px; margin-top: 8px; }
+    input:focus, select:focus { border-color: #1473e6; }
+    .row { display: flex; gap: 6px; margin-top: 6px; }
     button {
-      background: #7c3aed; color: #fff; border: none; border-radius: 6px;
-      padding: 8px 10px; font-weight: 600; cursor: pointer; font-size: 12px;
+      background: #1473e6;
+      color: #ffffff;
+      border: 1px solid #1473e6;
+      border-radius: 3px;
+      padding: 6px 10px;
+      font-weight: 500;
+      cursor: pointer;
+      font-size: 11.5px;
     }
-    button.sec { background: #1e293b; border: 1px solid #334155; }
-    button.full { width: 100%; margin-top: 12px; padding: 10px; }
-    .checks { margin-top: 8px; display: grid; gap: 4px; }
-    .checks label { display: flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
+    button:hover { background: #0d66d0; border-color: #0d66d0; }
+    button.sec {
+      background: #2a2a2a;
+      color: #d4d4d4;
+      border: 1px solid #3c3c3c;
+    }
+    button.sec:hover { background: #333333; }
+    button.full { width: 100%; margin-top: 10px; padding: 7px 10px; }
+    .checks {
+      margin-top: 10px;
+      padding: 8px;
+      background: #232323;
+      border: 1px solid #303030;
+      border-radius: 3px;
+      display: grid;
+      gap: 5px;
+    }
+    .checks label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 400;
+      font-size: 11.5px;
+      text-transform: none;
+      letter-spacing: 0;
+      color: #cccccc;
+      margin: 0;
+      cursor: pointer;
+    }
     .hidden { display: none; }
     .topbar {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 6px 8px;
+      background: #232323;
+      border: 1px solid #303030;
+      border-radius: 3px;
     }
-    .sync-badge { font-size: 10px; color: #86efac; }
+    .acct-label { font-size: 11px; font-weight: 600; color: #e5e5e5; }
+    .sync-badge { font-size: 10px; color: #73c991; }
+    .section {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #2e2e2e;
+    }
     #status {
-      margin-top: 10px; padding: 8px; border-radius: 6px;
-      background: #0b0f17; border: 1px solid #1e293b; color: #a5b4fc;
-      min-height: 18px; word-break: break-word;
+      margin-top: 10px;
+      padding: 6px 8px;
+      border-radius: 3px;
+      background: #141414;
+      border: 1px solid #2e2e2e;
+      color: #a8a8a8;
+      font-size: 11px;
+      min-height: 26px;
+      word-break: break-word;
     }
-    #events { margin-top: 10px; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+    #events { margin-top: 8px; display: grid; gap: 4px; max-height: 210px; overflow-y: auto; }
     .ev {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      background: #1b2230; border: 1px solid #2d3748; border-radius: 6px; padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #242424;
+      border: 1px solid #323232;
+      border-radius: 3px;
+      padding: 5px 8px;
     }
-    .ev-info span { color: #94a3b8; font-size: 11px; }
+    .ev-info { font-size: 11px; color: #dcdcdc; }
+    .ev-info span { color: #8c8c8c; font-size: 10px; }
     .ev-acts { display: flex; gap: 4px; }
-    .ev-acts button { padding: 4px 7px; background: #0f172a; border: 1px solid #334155; }
+    .ev-acts button {
+      padding: 2px 7px;
+      font-size: 10px;
+      background: #1b1b1b;
+      color: #bdbdbd;
+      border: 1px solid #3a3a3a;
+    }
+    .ev-acts button:hover { background: #333333; color: #ffffff; }
+    details { margin-top: 12px; color: #8c8c8c; font-size: 10.5px; }
+    summary { cursor: pointer; user-select: none; }
   </style>
 </head>
 <body>
-  <h2>🎬 AutoFoley AI</h2>
-  <div class="sub">1-Click Automatic Sound Design for Premiere Pro</div>
+  <div class="header">
+    <span class="brand">AutoFoley</span>
+    <span class="ver">PPRO Extension</span>
+  </div>
 
   <div id="authGate">
-    <label>Email</label>
-    <input id="authEmail" type="email" placeholder="you@studio.com" />
-    <label>Password</label>
-    <input id="authPass" type="password" placeholder="••••••••" />
-    <button id="loginBtn" class="full">Sign In to Unlock Plugin</button>
-    <button id="signupBtn" class="full sec" style="margin-top:6px;">Create Account</button>
-    <button id="googleBtn" class="full sec" style="margin-top:6px;">Continue with Google</button>
+    <label for="authEmail">Email</label>
+    <input id="authEmail" type="email" placeholder="name@company.com" />
+    <label for="authPass">Password</label>
+    <input id="authPass" type="password" placeholder="Password" />
+    <button id="loginBtn" class="full">Sign In</button>
+    <div class="row">
+      <button id="signupBtn" class="sec" style="flex:1;">Create Account</button>
+      <button id="googleBtn" class="sec" style="flex:1;">Google Sign-In</button>
+    </div>
     <div id="tokenBox" class="hidden" style="margin-top:8px;">
-      <label>Paste Code from aifoleyy.web.app</label>
-      <div class="row">
-        <input id="webTokenInput" type="text" placeholder="Paste code here..." />
+      <label for="webTokenInput">Plugin Code</label>
+      <div class="row" style="margin-top:0;">
+        <input id="webTokenInput" type="text" placeholder="Paste code from aifoleyy.web.app" />
         <button id="applyTokenBtn" class="sec">Unlock</button>
       </div>
     </div>
-    <div id="authStatus" class="sub" style="margin-top:8px; color:#c4b5fd;">Sign in once — stays logged in, works offline too.</div>
+    <div id="authStatus" style="margin-top:8px; color:#8c8c8c; font-size:10.5px;">Sign in once to activate your workspace.</div>
   </div>
 
   <div id="pluginApp" class="hidden">
     <div class="topbar">
       <div>
-        <b id="userBadge">Member</b><br/>
-        <span id="syncBadge" class="sync-badge">● Synced</span>
+        <div id="userBadge" class="acct-label">Licensed</div>
+        <div id="syncBadge" class="sync-badge">Synced</div>
       </div>
-      <button id="logoutBtn" class="sec" style="padding:4px 8px; font-size:11px;">Sign Out</button>
+      <button id="logoutBtn" class="sec" style="padding:3px 8px; font-size:10.5px;">Sign Out</button>
     </div>
 
-    <label>Sound Design Preset</label>
+    <label for="preset">Mix Preset</label>
     <select id="preset">
-      <option value="feel_good">feel_good</option>
-      <option value="balanced" selected>balanced</option>
-      <option value="cinematic">cinematic</option>
-      <option value="natural">natural</option>
-      <option value="stylised">stylised</option>
+      <option value="feel_good">Feel Good</option>
+      <option value="balanced" selected>Balanced</option>
+      <option value="cinematic">Cinematic</option>
+      <option value="natural">Natural</option>
+      <option value="stylised">Stylised</option>
     </select>
 
     <div class="checks">
-      <label><input id="useVlm" type="checkbox" checked /> Scene-Aware AI Vision</label>
-      <label><input id="useClap" type="checkbox" checked /> Smart Audio-Text Matching</label>
-      <label><input id="multiLayer" type="checkbox" checked /> Multi-Layer Cut Transitions</label>
+      <label><input id="useVlm" type="checkbox" checked /> Scene-aware visual analysis</label>
+      <label><input id="useClap" type="checkbox" checked /> Audio-text semantic matching</label>
+      <label><input id="multiLayer" type="checkbox" checked /> Multi-layer cut transitions</label>
     </div>
 
-    <button id="runBtn" class="full">⚡ Auto-Generate &amp; Place SFX on Timeline</button>
+    <button id="runBtn" class="full">Generate &amp; Place SFX</button>
 
-    <div style="margin-top:12px; padding-top:10px; border-top:1px solid #1e293b;">
-      <label>✨ Generate SFX from Text</label>
-      <div class="row">
-        <input id="sfxPrompt" type="text" placeholder="e.g. heavy footsteps on wooden floor" />
+    <div class="section">
+      <label for="sfxPrompt">Custom Text-to-SFX</label>
+      <div class="row" style="margin-top:0;">
+        <input id="sfxPrompt" type="text" placeholder="Describe sound effect..." />
         <button id="genSfxBtn" class="sec">Generate</button>
       </div>
     </div>
 
-    <div id="status">Ready. Open a sequence and click Auto-Generate.</div>
+    <div id="status">Ready.</div>
     <div id="events"></div>
 
-    <details style="margin-top:12px; color:#94a3b8; font-size:11px;">
-      <summary style="cursor:pointer;">Connection / Manual Override</summary>
-      <label>Backend API URL</label>
-      <div class="row">
+    <details>
+      <summary>Connection Settings</summary>
+      <label for="apiUrl">Engine URL</label>
+      <div class="row" style="margin-top:0;">
         <input id="apiUrl" type="text" value="http://localhost:8000" />
-        <button id="healthBtn" class="sec">Ping</button>
+        <button id="healthBtn" class="sec">Test</button>
       </div>
-      <label>Clip Path (auto-detected if empty)</label>
-      <input id="videoPath" type="text" placeholder="Auto-detected from active sequence" />
+      <label for="videoPath">Clip Override</label>
+      <input id="videoPath" type="text" placeholder="Auto-detected from timeline" />
     </details>
   </div>
 

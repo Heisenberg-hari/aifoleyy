@@ -3,17 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AutoFoley AI · Sign In</title>
+  <title>AutoFoley — Sign In</title>
   <style>
-    :root {
-      --bg: #090d16;
-      --card: #111827;
-      --border: rgba(168, 85, 247, 0.28);
-      --accent: #9333ea;
-      --accent-hover: #7e22ce;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-    }
     * { box-sizing: border-box; }
     body {
       margin: 0;
@@ -21,98 +12,124 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: Inter, system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top, #17153b 0%, var(--bg) 60%);
-      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      background: #0b0b0d;
+      color: #ededed;
       padding: 20px;
     }
-    .card {
+    .panel {
       width: 100%;
-      max-width: 400px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 28px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      max-width: 360px;
+      background: #141417;
+      border: 1px solid #26262b;
+      border-radius: 8px;
+      padding: 28px 24px;
     }
-    .brand { font-size: 1.5rem; font-weight: 700; margin: 0 0 6px; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 22px; }
-    label { display: block; font-size: 0.82rem; color: #cbd5e1; margin: 12px 0 6px; font-weight: 600; }
+    .brand {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 4px;
+      color: #ffffff;
+    }
+    .sub {
+      color: #8a8a93;
+      font-size: 13px;
+      margin: 0 0 22px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #b4b4bc;
+      margin: 12px 0 5px;
+      font-weight: 500;
+    }
     input {
       width: 100%;
-      background: #0b1220;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      border-radius: 8px;
-      padding: 11px 12px;
-      color: var(--text);
-      font-size: 0.92rem;
+      background: #0b0b0d;
+      border: 1px solid #2c2c33;
+      border-radius: 6px;
+      padding: 9px 11px;
+      color: #f4f4f5;
+      font-size: 13px;
+      outline: none;
     }
+    input:focus { border-color: #3b82f6; }
     button {
       width: 100%;
       margin-top: 14px;
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 11px 14px;
+      background: #ffffff;
+      color: #0b0b0d;
+      border: 1px solid #ffffff;
+      border-radius: 6px;
+      padding: 9px 12px;
       font-weight: 600;
-      font-size: 0.92rem;
+      font-size: 13px;
       cursor: pointer;
     }
-    button:hover { background: var(--accent-hover); }
+    button:hover { background: #e4e4e7; }
     button.sec {
-      background: #1e293b;
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: #1b1b20;
+      color: #e4e4e7;
+      border: 1px solid #2e2e36;
+      margin-top: 8px;
     }
-    button.sec:hover { background: #273449; }
-    .divider {
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.8rem;
-      margin: 16px 0 4px;
+    button.sec:hover { background: #23232a; }
+    .sep {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0 6px;
+      color: #6b6b73;
+      font-size: 11px;
+    }
+    .sep::before, .sep::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: #242429;
     }
     .msg {
-      margin-top: 14px;
-      font-size: 0.84rem;
-      color: #c4b5fd;
-      min-height: 18px;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #a1a1aa;
+      min-height: 16px;
       word-break: break-word;
     }
     .hidden { display: none; }
-    .pill {
-      display: inline-block;
-      background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(34, 197, 94, 0.35);
-      color: #86efac;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
+    .acct-box {
+      background: #0f0f12;
+      border: 1px solid #242429;
+      border-radius: 6px;
+      padding: 12px;
       margin-bottom: 14px;
+      font-size: 13px;
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1 class="brand">🎬 AutoFoley AI</h1>
-    <p class="sub">AI Sound Design Plugin for Adobe Premiere Pro</p>
+  <div class="panel">
+    <h1 class="brand">AutoFoley</h1>
+    <p class="sub">Premiere Pro Sound Design Account</p>
 
     <div id="authView">
       <label for="email">Email</label>
-      <input id="email" type="email" placeholder="you@studio.com" autocomplete="email" />
+      <input id="email" type="email" placeholder="name@company.com" autocomplete="email" />
       <label for="password">Password</label>
-      <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" />
       <button id="loginBtn">Sign In</button>
       <button id="signupBtn" class="sec">Create Account</button>
-      <div class="divider">or</div>
+      <div class="sep">or</div>
       <button id="googleBtn" class="sec">Continue with Google</button>
     </div>
 
     <div id="memberView" class="hidden">
-      <div class="pill">● Account Active</div>
-      <p style="margin:0 0 10px; font-size:0.92rem;">Signed in as <b id="userEmail"></b></p>
-      <p class="sub" style="margin-bottom:12px;">Your AutoFoley AI Premiere Pro account is ready. Open Adobe Premiere Pro → <b>Window → Extensions → AutoFoley AI</b>.</p>
-      <button id="copyCodeBtn">Copy Premiere Plugin Sign-In Code</button>
+      <div class="acct-box">
+        <div style="color:#8a8a93; font-size:11px; margin-bottom:3px;">Signed in</div>
+        <div id="userEmail" style="font-weight:600; color:#ffffff;"></div>
+      </div>
+      <p class="sub" style="margin-bottom:14px;">Return to Adobe Premiere Pro to use the AutoFoley panel.</p>
+      <button id="copyCodeBtn">Copy Plugin Sign-In Code</button>
       <button id="logoutBtn" class="sec">Sign Out</button>
     </div>
 
@@ -171,22 +188,15 @@
                 email: user.email || user.displayName || "Member"
               })
             });
-            msgEl.textContent = "Signed in! Premiere Pro plugin unlocked — you can close this tab.";
+            msgEl.textContent = "Premiere Pro unlocked. You can close this tab.";
           } catch (_) {
-            msgEl.textContent = "Signed in! Click 'Copy Premiere Plugin Sign-In Code' if Premiere didn't unlock.";
+            msgEl.textContent = "Signed in. Copy the code above if Premiere did not unlock.";
           }
         }
       } else {
         authView.classList.remove("hidden");
         memberView.classList.add("hidden");
       }
-    });
-
-    document.getElementById("copyCodeBtn").addEventListener("click", async () => {
-      if (!currentUserObj) return;
-      const code = btoa(JSON.stringify({ uid: currentUserObj.uid, email: currentUserObj.email || currentUserObj.displayName || "Member" }));
-      await navigator.clipboard.writeText(code);
-      msgEl.textContent = "Copied! Paste this code inside the Premiere Pro AutoFoley panel.";
     });
 
     document.getElementById("loginBtn").addEventListener("click", async () => {
@@ -218,6 +228,13 @@
       } catch (e) {
         msgEl.textContent = e.message;
       }
+    });
+
+    document.getElementById("copyCodeBtn").addEventListener("click", async () => {
+      if (!currentUserObj) return;
+      const code = btoa(JSON.stringify({ uid: currentUserObj.uid, email: currentUserObj.email || currentUserObj.displayName || "Member" }));
+      await navigator.clipboard.writeText(code);
+      msgEl.textContent = "Code copied.";
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));

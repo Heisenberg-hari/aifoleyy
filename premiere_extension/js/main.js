@@ -58,9 +58,9 @@
   function writeQueue(q) {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
     syncBadge.textContent = q.length > 0
-      ? ("● Offline queue: " + q.length + " pending")
-      : "● Synced to Firebase";
-    syncBadge.style.color = q.length > 0 ? "#fbbf24" : "#86efac";
+      ? ("Offline queue: " + q.length + " pending")
+      : "Synced";
+    syncBadge.style.color = q.length > 0 ? "#d9a05b" : "#73c991";
   }
 
   async function syncRecordOrQueue(collectionName, payload) {
@@ -392,8 +392,8 @@
           <span>${assetId}</span>
         </div>
         <div class="ev-acts">
-          <button data-lbl="1">👍</button>
-          <button data-lbl="0">👎</button>
+          <button data-lbl="1">Keep</button>
+          <button data-lbl="0">Skip</button>
         </div>
       `;
       row.querySelectorAll("button").forEach((btn) => {
@@ -416,7 +416,7 @@
             body: JSON.stringify(fbPayload)
           }).catch(() => {});
           await syncRecordOrQueue("feedback", fbPayload);
-          setStatus((lbl ? "👍 Kept " : "👎 Rejected ") + assetId);
+          setStatus((lbl ? "Kept " : "Skipped ") + assetId);
         });
       });
       eventsEl.appendChild(row);
