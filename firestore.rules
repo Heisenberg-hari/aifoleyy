@@ -1,0 +1,315 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Project: aifoleyy)
+// ===============================================================
+//
+// This security rules file assumes the following user-scoped
+// subcollections under /users/{userId}:
+//
+// 1. Collection: /users/{userId}/renders/{docId}
+//    Fields (all optional unless noted, strict schema & size bounds):
+//      - uid: string (optional, must equal request.auth.uid if present)
+//      - clip_name / clipName: string (1..256 chars)
+//      - video_path / videoPath: string (1..1024 chars)
+//      - out_dir / outDir: string (1..1024 chars)
+//      - manifest_path / manifestPath: string (1..1024 chars)
+//      - output_url / outputUrl: string (http/https URL, <= 2048 chars)
+//      - preset: string (1..64 chars)
+//      - status: string (1..32 chars)
+//      - use_freesound / useFreesound: bool
+//      - use_vlm / useVlm: bool
+//      - multi_layer / multiLayer: bool
+//      - use_clap / useClap: bool
+//      - duration_sec / durationSec: number (> 0, <= 36000)
+//      - events: list (<= 200 items)
+//      - manifest: map (<= 50 keys)
+//      - metadata: map (<= 20 keys)
+//      - created_at / createdAt: timestamp or ISO string (<= 64 chars)
+//      - updated_at / updatedAt: timestamp or ISO string (<= 64 chars)
+//
+// 2. Collection: /users/{userId}/generated_sfx/{docId}
+//    Fields:
+//      - uid: string (optional, must equal request.auth.uid if present)
+//      - prompt: string (1..500 chars)
+//      - duration_sec / durationSec: number (> 0, <= 60)
+//      - audio_url / audioUrl: string (http/https URL, <= 2048 chars)
+//      - file_path / filePath: string (1..1024 chars)
+//      - storage_path / storagePath: string (1..1024 chars)
+//      - format: string (1..16 chars)
+//      - sample_rate / sampleRate: number (> 0, <= 192000)
+//      - status: string (1..32 chars)
+//      - metadata: map (<= 20 keys)
+//      - created_at / createdAt: timestamp or ISO string (<= 64 chars)
+//
+// 3. Collection: /users/{userId}/feedback/{docId}
+//    Fields:
+//      - uid: string (optional, must equal request.auth.uid if present)
+//      - clip_name / clipName: string (1..256 chars)
+//      - event_id / eventId: string (1..128 chars)
+//      - event_type / eventType: string (1..64 chars)
+//      - visual_caption / visualCaption: string (0..1000 chars)
+//      - retrieval_query / retrievalQuery: string (0..500 chars)
+//      - asset_id / assetId: string (1..128 chars)
+//      - asset_tags / assetTags: list (<= 25 items)
+//      - label: int (0 or 1)
+//      - preset: string (1..64 chars)
+//      - notes / comment: string (0..1000 chars)
+//      - created_at / createdAt: timestamp or ISO string (<= 64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is bool;
+    }
+
+    function isValidOptionalNumber(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] > minVal &&
+         request.resource.data[field] <= maxVal);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidOptionalUrl(field) {
+      return !(field in request.resource.data) ||
+        isValidUrl(request.resource.data[field]);
+    }
+
+    function isValidOptionalList(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is list &&
+         request.resource.data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalMap(field, maxKeys) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].keys().size() <= maxKeys);
+    }
+
+    function isValidOptionalTimestampOrIso(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] is timestamp ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() <= 64);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidRender(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 25 &&
+        uidUnchanged() &&
+        hasOnlyAllowedFields([
+          'uid',
+          'clip_name', 'clipName',
+          'video_path', 'videoPath',
+          'out_dir', 'outDir',
+          'manifest_path', 'manifestPath',
+          'output_url', 'outputUrl',
+          'preset', 'status',
+          'use_freesound', 'useFreesound',
+          'use_vlm', 'useVlm',
+          'multi_layer', 'multiLayer',
+          'use_clap', 'useClap',
+          'duration_sec', 'durationSec',
+          'events', 'manifest', 'metadata',
+          'created_at', 'createdAt',
+          'updated_at', 'updatedAt'
+        ]) &&
+        isValidOptionalString('clip_name', 1, 256) &&
+        isValidOptionalString('clipName', 1, 256) &&
+        isValidOptionalString('video_path', 1, 1024) &&
+        isValidOptionalString('videoPath', 1, 1024) &&
+        isValidOptionalString('out_dir', 1, 1024) &&
+        isValidOptionalString('outDir', 1, 1024) &&
+        isValidOptionalString('manifest_path', 1, 1024) &&
+        isValidOptionalString('manifestPath', 1, 1024) &&
+        isValidOptionalUrl('output_url') &&
+        isValidOptionalUrl('outputUrl') &&
+        isValidOptionalString('preset', 1, 64) &&
+        isValidOptionalString('status', 1, 32) &&
+        isValidOptionalBool('use_freesound') &&
+        isValidOptionalBool('useFreesound') &&
+        isValidOptionalBool('use_vlm') &&
+        isValidOptionalBool('useVlm') &&
+        isValidOptionalBool('multi_layer') &&
+        isValidOptionalBool('multiLayer') &&
+        isValidOptionalBool('use_clap') &&
+        isValidOptionalBool('useClap') &&
+        isValidOptionalNumber('duration_sec', 0, 36000) &&
+        isValidOptionalNumber('durationSec', 0, 36000) &&
+        isValidOptionalList('events', 200) &&
+        isValidOptionalMap('manifest', 50) &&
+        isValidOptionalMap('metadata', 20) &&
+        isValidOptionalTimestampOrIso('created_at') &&
+        isValidOptionalTimestampOrIso('createdAt') &&
+        isValidOptionalTimestampOrIso('updated_at') &&
+        isValidOptionalTimestampOrIso('updatedAt');
+    }
+
+    function isValidGeneratedSfx(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 20 &&
+        uidUnchanged() &&
+        hasOnlyAllowedFields([
+          'uid',
+          'prompt',
+          'duration_sec', 'durationSec',
+          'audio_url', 'audioUrl',
+          'file_path', 'filePath',
+          'storage_path', 'storagePath',
+          'format',
+          'sample_rate', 'sampleRate',
+          'status',
+          'metadata',
+          'created_at', 'createdAt'
+        ]) &&
+        isValidOptionalString('prompt', 1, 500) &&
+        isValidOptionalNumber('duration_sec', 0, 60) &&
+        isValidOptionalNumber('durationSec', 0, 60) &&
+        isValidOptionalUrl('audio_url') &&
+        isValidOptionalUrl('audioUrl') &&
+        isValidOptionalString('file_path', 1, 1024) &&
+        isValidOptionalString('filePath', 1, 1024) &&
+        isValidOptionalString('storage_path', 1, 1024) &&
+        isValidOptionalString('storagePath', 1, 1024) &&
+        isValidOptionalString('format', 1, 16) &&
+        isValidOptionalNumber('sample_rate', 0, 192000) &&
+        isValidOptionalNumber('sampleRate', 0, 192000) &&
+        isValidOptionalString('status', 1, 32) &&
+        isValidOptionalMap('metadata', 20) &&
+        isValidOptionalTimestampOrIso('created_at') &&
+        isValidOptionalTimestampOrIso('createdAt');
+    }
+
+    function isValidFeedback(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 20 &&
+        uidUnchanged() &&
+        hasOnlyAllowedFields([
+          'uid',
+          'clip_name', 'clipName',
+          'event_id', 'eventId',
+          'event_type', 'eventType',
+          'visual_caption', 'visualCaption',
+          'retrieval_query', 'retrievalQuery',
+          'asset_id', 'assetId',
+          'asset_tags', 'assetTags',
+          'label',
+          'preset',
+          'notes', 'comment',
+          'created_at', 'createdAt'
+        ]) &&
+        isValidOptionalString('clip_name', 1, 256) &&
+        isValidOptionalString('clipName', 1, 256) &&
+        isValidOptionalString('event_id', 1, 128) &&
+        isValidOptionalString('eventId', 1, 128) &&
+        isValidOptionalString('event_type', 1, 64) &&
+        isValidOptionalString('eventType', 1, 64) &&
+        isValidOptionalString('visual_caption', 0, 1000) &&
+        isValidOptionalString('visualCaption', 0, 1000) &&
+        isValidOptionalString('retrieval_query', 0, 500) &&
+        isValidOptionalString('retrievalQuery', 0, 500) &&
+        isValidOptionalString('asset_id', 1, 128) &&
+        isValidOptionalString('assetId', 1, 128) &&
+        isValidOptionalList('asset_tags', 25) &&
+        isValidOptionalList('assetTags', 25) &&
+        (!('label' in data) || (data.label is int && data.label in [0, 1])) &&
+        isValidOptionalString('preset', 1, 64) &&
+        isValidOptionalString('notes', 0, 1000) &&
+        isValidOptionalString('comment', 0, 1000) &&
+        isValidOptionalTimestampOrIso('created_at') &&
+        isValidOptionalTimestampOrIso('createdAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Deny direct access to user root document by default
+      allow read, write: if false;
+
+      match /renders/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          docId.size() > 0 &&
+          docId.size() <= 128 &&
+          isValidRender(request.resource.data);
+        allow update, delete: if false;
+      }
+
+      match /generated_sfx/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          docId.size() > 0 &&
+          docId.size() <= 128 &&
+          isValidGeneratedSfx(request.resource.data);
+        allow update, delete: if false;
+      }
+
+      match /feedback/{docId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          docId.size() > 0 &&
+          docId.size() <= 128 &&
+          isValidFeedback(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    // Default deny all other reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
