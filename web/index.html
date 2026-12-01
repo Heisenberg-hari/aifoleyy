@@ -3,133 +3,132 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AutoFoley AI · Plugin &amp; Cloud Studio</title>
+  <title>AutoFoley AI · Sign In</title>
   <style>
     :root {
       --bg: #090d16;
       --card: #111827;
       --border: rgba(168, 85, 247, 0.28);
-      --accent: #a855f7;
+      --accent: #9333ea;
+      --accent-hover: #7e22ce;
       --text: #f8fafc;
       --muted: #94a3b8;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       font-family: Inter, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #17153b 0%, var(--bg) 60%);
       color: var(--text);
-      line-height: 1.55;
-      padding: 32px 20px;
+      padding: 20px;
     }
-    .wrap { max-width: 920px; margin: 0 auto; }
-    .hero {
-      background: linear-gradient(135deg, #111827 0%, #162033 100%);
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 28px;
-      margin-bottom: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }
-    h1 { margin: 0 0 8px; font-size: 1.9rem; }
-    .sub { color: var(--muted); margin: 0 0 18px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge {
-      background: rgba(168, 85, 247, 0.14);
-      border: 1px solid rgba(168, 85, 247, 0.35);
-      color: #d8b4fe;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      border-radius: 12px;
-      padding: 18px;
-    }
-    .card h3 { margin: 0 0 8px; font-size: 1.05rem; color: #e2e8f0; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
-    .api-box {
-      background: var(--card);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      border-radius: 12px;
-      padding: 20px;
-    }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .brand { font-size: 1.5rem; font-weight: 700; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 22px; }
+    label { display: block; font-size: 0.82rem; color: #cbd5e1; margin: 12px 0 6px; font-weight: 600; }
     input {
-      flex: 1;
-      min-width: 240px;
+      width: 100%;
       background: #0b1220;
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 8px;
-      padding: 10px 12px;
+      padding: 11px 12px;
       color: var(--text);
       font-size: 0.92rem;
     }
-    button, a.btn {
+    button {
+      width: 100%;
+      margin-top: 14px;
       background: var(--accent);
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 10px 16px;
+      padding: 11px 14px;
       font-weight: 600;
+      font-size: 0.92rem;
       cursor: pointer;
-      text-decoration: none;
-      font-size: 0.9rem;
     }
-    a.btn.sec { background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.25); }
-    #status { margin-top: 12px; font-size: 0.88rem; color: #cbd5e1; }
+    button:hover { background: var(--accent-hover); }
+    button.sec {
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    button.sec:hover { background: #273449; }
+    .divider {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin: 16px 0 4px;
+    }
+    .msg {
+      margin-top: 14px;
+      font-size: 0.84rem;
+      color: #c4b5fd;
+      min-height: 18px;
+      word-break: break-word;
+    }
+    .hidden { display: none; }
+    .pill {
+      display: inline-block;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="hero">
-      <h1>AutoFoley AI · Sound Design Studio &amp; Plugin Hub</h1>
-      <p class="sub">4-Stage Video-to-SFX Engine (Ambience → Elements → Actions → Transitions) built for NLE Plugins &amp; Cloud GPU.</p>
-      <div class="badges">
-        <span class="badge">BLIP-Large 4-Stage Vision</span>
-        <span class="badge">CLAP Audio-Text Reranking</span>
-        <span class="badge">Keep/Reject ML Feedback</span>
-        <span class="badge">5-Track Premiere XML</span>
-      </div>
+  <div class="card">
+    <h1 class="brand">🎬 AutoFoley AI</h1>
+    <p class="sub">AI Sound Design Plugin for Adobe Premiere Pro</p>
+
+    <div id="authView">
+      <label for="email">Email</label>
+      <input id="email" type="email" placeholder="you@studio.com" autocomplete="email" />
+      <label for="password">Password</label>
+      <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+      <button id="loginBtn">Sign In</button>
+      <button id="signupBtn" class="sec">Create Account</button>
+      <div class="divider">or</div>
+      <button id="googleBtn" class="sec">Continue with Google</button>
     </div>
 
-    <div class="grid">
-      <div class="card">
-        <h3>1. NLE Plugin Client</h3>
-        <p>Lightweight Premiere Pro / Resolve panel exports clip metadata and imports 5-track .wav stems + XML directly into your timeline.</p>
-      </div>
-      <div class="card">
-        <h3>2. GPU Inference API</h3>
-        <p>Headless FastAPI service (<code>backend.main:app</code>) ready for local RTX GPU or Cloud Run L4 GPU via <code>Dockerfile.gpu</code>.</p>
-      </div>
-      <div class="card">
-        <h3>3. Firebase Cloud Layer</h3>
-        <p>Connected to Firebase project <code>aifoleyy</code> for Hosting, Auth, Storage, and per-user ML preference sync.</p>
-      </div>
+    <div id="memberView" class="hidden">
+      <div class="pill">● Account Active</div>
+      <p style="margin:0 0 10px; font-size:0.92rem;">Signed in as <b id="userEmail"></b></p>
+      <p class="sub" style="margin-bottom:16px;">Your AutoFoley AI Premiere Pro account is ready. Open Adobe Premiere Pro → <b>Window → Extensions → AutoFoley AI</b>.</p>
+      <button id="logoutBtn" class="sec">Sign Out</button>
     </div>
 
-    <div class="api-box">
-      <strong>Test GPU Backend Connection</strong>
-      <div class="row">
-        <input id="apiUrl" type="text" value="http://localhost:8000" placeholder="https://autofoley-gpu-xxxx.run.app" />
-        <button id="checkBtn">Check /health</button>
-        <a class="btn sec" href="https://github.com/Heisenberg-hari/aifoleyy" target="_blank" rel="noreferrer">GitHub Repo</a>
-      </div>
-      <div id="status">Firebase initialized for project: <code>aifoleyy</code></div>
-    </div>
+    <div id="msg" class="msg"></div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDGWPH48z9J7xAu4_CMWagrtccDf192XJQ",
@@ -142,20 +141,56 @@
     };
 
     const app = initializeApp(firebaseConfig);
-    getAnalytics(app);
+    const auth = getAuth(app);
+    const msgEl = document.getElementById("msg");
+    const authView = document.getElementById("authView");
+    const memberView = document.getElementById("memberView");
+    const userEmailEl = document.getElementById("userEmail");
 
-    const statusEl = document.getElementById("status");
-    document.getElementById("checkBtn").addEventListener("click", async () => {
-      const base = document.getElementById("apiUrl").value.replace(/\/$/, "");
-      statusEl.textContent = "Checking " + base + "/health ...";
-      try {
-        const res = await fetch(base + "/health");
-        const data = await res.json();
-        statusEl.textContent = "Backend online: " + JSON.stringify(data);
-      } catch (err) {
-        statusEl.textContent = "Could not reach backend (" + err.message + "). Start FastAPI locally or deploy Dockerfile.gpu to Cloud Run.";
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        authView.classList.add("hidden");
+        memberView.classList.remove("hidden");
+        userEmailEl.textContent = user.email || user.displayName || "Member";
+        msgEl.textContent = "";
+      } else {
+        authView.classList.remove("hidden");
+        memberView.classList.add("hidden");
       }
     });
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const pass = document.getElementById("password").value;
+      msgEl.textContent = "Signing in...";
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+      } catch (e) {
+        msgEl.textContent = e.message;
+      }
+    });
+
+    document.getElementById("signupBtn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const pass = document.getElementById("password").value;
+      msgEl.textContent = "Creating account...";
+      try {
+        await createUserWithEmailAndPassword(auth, email, pass);
+      } catch (e) {
+        msgEl.textContent = e.message;
+      }
+    });
+
+    document.getElementById("googleBtn").addEventListener("click", async () => {
+      msgEl.textContent = "Opening Google sign-in...";
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (e) {
+        msgEl.textContent = e.message;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
   </script>
 </body>
 </html>
