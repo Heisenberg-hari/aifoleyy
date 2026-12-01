@@ -374,6 +374,55 @@ def ensure_kinetic_sfx_pack(
         rip,
     ))
 
+    # 13. Energy charge-up riser
+    d13 = 0.38
+    t13 = np.linspace(0, d13, int(sr * d13), endpoint=False)
+    ef_rise = 160.0 * np.exp(2.2 * (t13 / d13))
+    ep_rise = np.cumsum(2 * np.pi * ef_rise / sr)
+    e_riser = (0.6 * np.sin(ep_rise) + 0.35 * np.sin(2.0 * ep_rise) + 0.25 * np.sin(3.0 * ep_rise)) * ((t13 / d13) ** 1.4)
+    e_riser[-int(0.02 * sr):] *= np.linspace(1.0, 0.0, int(0.02 * sr))
+    e_riser /= np.max(np.abs(e_riser)) or 1.0
+    specs.append((
+        "kinetic_energy_charge_riser",
+        "kinetic_energy_charge_riser.wav",
+        "cinematic",
+        ["energy", "charge", "power", "up", "surge", "electric", "riser", "kinetic", "mograph"],
+        d13,
+        e_riser,
+    ))
+
+    # 14. Energy pulse power hit
+    d14 = 0.32
+    t14 = np.linspace(0, d14, int(sr * d14), endpoint=False)
+    arc = np.sin(2 * np.pi * (950.0 * np.exp(-15.0 * t14) + 110.0) * t14) * np.exp(-13.0 * t14)
+    crackle = rng.normal(0, 1, size=t14.size) * np.exp(-42.0 * t14)
+    e_hit = 0.65 * arc + 0.45 * np.sin(2 * np.pi * 78.0 * t14) * np.exp(-10.0 * t14) + 0.25 * crackle
+    e_hit /= np.max(np.abs(e_hit)) or 1.0
+    specs.append((
+        "kinetic_energy_pulse_hit",
+        "kinetic_energy_pulse_hit.wav",
+        "impacts",
+        ["energy", "electric", "pulse", "plasma", "impact", "hit", "power", "kinetic", "mograph"],
+        d14,
+        e_hit,
+    ))
+
+    # 15. Energy arc zap spark
+    d15 = 0.24
+    t15 = np.linspace(0, d15, int(sr * d15), endpoint=False)
+    ez_f = 2200.0 * np.exp(-18.0 * t15) + 280.0 + 180.0 * np.sin(2 * np.pi * 55.0 * t15)
+    ez_ph = np.cumsum(2 * np.pi * ez_f / sr)
+    e_zap = (0.75 * np.sin(ez_ph) + 0.3 * rng.normal(0, 1, size=t15.size)) * np.exp(-18.0 * t15)
+    e_zap /= np.max(np.abs(e_zap)) or 1.0
+    specs.append((
+        "kinetic_energy_arc_zap",
+        "kinetic_energy_arc_zap.wav",
+        "objects",
+        ["energy", "arc", "zap", "spark", "electric", "flash", "mograph", "kinetic"],
+        d15,
+        e_zap,
+    ))
+
     new_assets: list[SFXAsset] = []
     for asset_id, fname, cat, tags, dur, wav_data in specs:
         fpath = pack_dir / fname

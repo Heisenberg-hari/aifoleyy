@@ -284,8 +284,8 @@ def plan_sound_events(
             if is_kinetic:
                 hero_q = (
                     "electric guitar harmonic pluck bright"
-                    if (cue_i % 2 == 1)
-                    else "flash zap light impact"
+                    if (cue_i % 3 == 1)
+                    else ("energy arc zap spark electric" if (cue_i % 3 == 2) else "flash zap light impact")
                 )
                 events.append(
                     SoundEvent(
@@ -341,6 +341,7 @@ def plan_sound_events(
             if is_kinetic:
                 kinetic_impacts = (
                     "electric guitar power chord hit",
+                    "energy electric pulse power hit",
                     "flash zap light impact",
                     "electric guitar bend stinger",
                     "electric guitar palm mute chug",
@@ -349,9 +350,10 @@ def plan_sound_events(
             elif is_fast_only:
                 mograph_impacts = (
                     "mograph ui pop blip",
+                    "energy electric pulse power hit",
                     "mograph paper tear cutout",
                     "mograph hud radar ping",
-                    "flash zap light impact",
+                    "energy arc zap spark electric",
                 )
                 impact_q = f"{mograph_impacts[cue_i % len(mograph_impacts)]} {scene_kw}".strip()
             else:
@@ -391,6 +393,7 @@ def plan_sound_events(
             elif is_fast_only and not scene_kw:
                 mograph_bursts = (
                     "mograph data tick digital",
+                    "energy arc zap spark electric",
                     "mograph ui pop blip",
                     "mograph paper tear cutout",
                     "short whoosh swipe",
@@ -433,11 +436,16 @@ def plan_sound_events(
 
         riser_pre = 0.35 if is_fast else 1.0
         if do_stack and cue.timestamp_sec >= riser_pre:
-            riser_q = (
-                "electric guitar pick scrape riser"
-                if (is_kinetic and cut_idx % 2 == 0)
-                else "riser tonal warm"
-            )
+            if is_kinetic:
+                riser_q = (
+                    "electric guitar pick scrape riser"
+                    if cut_idx % 3 == 0
+                    else ("energy charge power up riser" if cut_idx % 3 == 1 else "riser tonal warm")
+                )
+            elif is_fast_only:
+                riser_q = "energy charge power up riser" if cut_idx % 2 == 0 else "riser tonal warm"
+            else:
+                riser_q = "riser tonal warm"
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
@@ -466,6 +474,7 @@ def plan_sound_events(
             kinetic_cuts = (
                 ("take photo flash shutter click", 0.25, -15.0, "objects"),
                 ("electric guitar power chord hit", 0.38, -12.5, "impacts"),
+                ("energy electric pulse power hit", 0.32, -13.0, "impacts"),
                 ("camera shutter glitch", 0.25, -15.5, "objects"),
                 ("short whoosh swipe", 0.20, -18.5, "cinematic"),
             )
