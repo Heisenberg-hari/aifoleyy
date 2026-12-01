@@ -42,10 +42,12 @@ def analyze_visual_cues(
 
     mad_diffs: list[float] = []
     hist_dists: list[float] = []
+    lum_jumps: list[float] = []
     for i in range(1, len(samples)):
         mad_diffs.append(float(np.mean(np.abs(grays[i] - grays[i - 1]))))
         bhatt = float(cv2.compareHist(hists[i - 1], hists[i], cv2.HISTCMP_BHATTACHARYYA))
         hist_dists.append(bhatt)
+        lum_jumps.append(float(grays[i].mean() - grays[i - 1].mean()))
 
     # Exclude large scene-cut spikes when estimating within-shot motion baseline
     non_cut_mads = [m for m, b in zip(mad_diffs, hist_dists) if b < cut_threshold]
@@ -63,8 +65,20 @@ def analyze_visual_cues(
 
         bhatt = hist_dists[i]
         z_mad = (mad_diffs[i] - mean_mad) / std_mad
+        lum_jump = lum_jumps[i]
 
-        if bhatt >= cut_threshold:
+        if lum_jump >= 0.09:
+            cues.append(
+                VisualCue(
+                    timestamp_sec=ts,
+                    end_sec=round(ts + 0.30, 4),
+                    cue_type="flash_spike",
+                    intensity=round(min(1.0, max(0.55, lum_jump / 0.25)), 3),
+                    confidence=round(min(0.96, 0.72 + lum_jump), 3),
+                )
+            )
+            last_ts = ts
+        elif bhatt >= cut_threshold:
             cues.append(
                 VisualCue(
                     timestamp_sec=ts,

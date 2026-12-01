@@ -19,6 +19,7 @@ from backend.retrieval import (
     ClapSFXMatcher,
     FeedbackReranker,
     SFXLibraryIndex,
+    ensure_kinetic_sfx_pack,
     ensure_starter_sfx_library,
     index_custom_sfx_folder,
     load_freesound_key,
@@ -66,6 +67,7 @@ def run_autofoley_pipeline(
             index_custom_sfx_folder(custom_sfx_dir, meta_json)
     else:
         meta_json = ensure_starter_sfx_library(sfx_dir)
+    ensure_kinetic_sfx_pack(sfx_dir, meta_json)
     sfx_index = SFXLibraryIndex(meta_json)
 
     reusable_dir = Path(reusable_sfx_dir) if reusable_sfx_dir else (sfx_dir / "reusable_sfx")

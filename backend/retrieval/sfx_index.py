@@ -117,6 +117,230 @@ def ensure_starter_sfx_library(sfx_root: str | Path) -> Path:
     return meta_path
 
 
+def _karplus_strong(
+    freq: float,
+    dur: float,
+    sr: int,
+    damping: float = 0.995,
+    brightness: float = 0.5,
+    rng: np.random.Generator | None = None,
+) -> np.ndarray:
+    """Synthesize a plucked/picked guitar string using Karplus-Strong physical modeling."""
+    rng = rng or np.random.default_rng(7)
+    n_samples = int(sr * dur)
+    delay = max(2, int(round(sr / freq)))
+    buf = rng.uniform(-1.0, 1.0, size=delay).astype(np.float64)
+    # Shape initial pick transient
+    buf -= np.mean(buf)
+    out = np.zeros(n_samples, dtype=np.float64)
+    idx = 0
+    prev = buf[-1]
+    for i in range(n_samples):
+        cur = buf[idx]
+        out[i] = cur
+        filtered = brightness * cur + (1.0 - brightness) * prev
+        buf[idx] = damping * filtered
+        prev = cur
+        idx = (idx + 1) % delay
+    peak = np.max(np.abs(out)) or 1.0
+    return out / peak
+
+
+def _amp_overdrive(samples: np.ndarray, drive: float = 3.5) -> np.ndarray:
+    """Asymmetric tube-style soft clipping + simple cabinet low-pass smoothing."""
+    driven = np.tanh(samples * drive + 0.12 * (samples ** 2))
+    # Smooth harsh aliasing above ~6 kHz with a tiny 5-tap cabinet filter
+    cab = np.convolve(driven, np.array([0.1, 0.2, 0.4, 0.2, 0.1]), mode="same")
+    peak = np.max(np.abs(cab)) or 1.0
+    return cab / peak
+
+
+def ensure_kinetic_sfx_pack(
+    sfx_root: str | Path,
+    index_json: str | Path | None = None,
+) -> list[SFXAsset]:
+    """Ensure electric guitar, flash, and shutter kinetic SFX exist and are indexed."""
+    root = Path(sfx_root)
+    pack_dir = root / "kinetic_pack"
+    pack_dir.mkdir(parents=True, exist_ok=True)
+    sr = 44100
+    rng = np.random.default_rng(2026)
+
+    specs: list[tuple[str, str, str, list[str], float, np.ndarray]] = []
+
+    # 1. Electric guitar power chord hit (E2 + B2 + E3)
+    d1 = 0.45
+    t1 = np.linspace(0, d1, int(sr * d1), endpoint=False)
+    chord = (
+        0.50 * _karplus_strong(82.41, d1, sr, damping=0.996, brightness=0.65, rng=rng)
+        + 0.35 * _karplus_strong(123.47, d1, sr, damping=0.995, brightness=0.65, rng=rng)
+        + 0.25 * _karplus_strong(164.81, d1, sr, damping=0.994, brightness=0.70, rng=rng)
+    )
+    env1 = np.minimum(1.0, t1 / 0.004) * np.exp(-4.2 * t1)
+    env1[-int(0.04 * sr):] *= np.linspace(1.0, 0.0, int(0.04 * sr))
+    specs.append((
+        "kinetic_guitar_power_chord",
+        "kinetic_guitar_power_chord.wav",
+        "impacts",
+        ["electric", "guitar", "power", "chord", "hit", "impact", "kinetic", "stinger", "rock"],
+        d1,
+        _amp_overdrive(chord * env1, drive=4.2),
+    ))
+
+    # 2. Electric guitar palm-muted chug
+    d2 = 0.24
+    t2 = np.linspace(0, d2, int(sr * d2), endpoint=False)
+    chug = (
+        0.65 * _karplus_strong(82.41, d2, sr, damping=0.978, brightness=0.45, rng=rng)
+        + 0.35 * _karplus_strong(123.47, d2, sr, damping=0.975, brightness=0.45, rng=rng)
+    )
+    env2 = np.minimum(1.0, t2 / 0.003) * np.exp(-13.0 * t2)
+    specs.append((
+        "kinetic_guitar_palm_mute",
+        "kinetic_guitar_palm_mute.wav",
+        "movement",
+        ["electric", "guitar", "palm", "mute", "chug", "hit", "kinetic", "punch", "tight"],
+        d2,
+        _amp_overdrive(chug * env2, drive=3.8),
+    ))
+
+    # 3. Electric guitar pick scrape riser
+    d3 = 0.38
+    t3 = np.linspace(0, d3, int(sr * d3), endpoint=False)
+    freq_sweep = 240.0 * np.exp(2.0 * (t3 / d3))
+    phase = np.cumsum(2 * np.pi * freq_sweep / sr)
+    scrape = np.sin(phase) + 0.55 * np.sin(2.0 * phase + 0.4) + 0.35 * rng.normal(0, 1, size=t3.size)
+    env3 = (t3 / d3) ** 1.5
+    env3[-int(0.02 * sr):] *= np.linspace(1.0, 0.0, int(0.02 * sr))
+    specs.append((
+        "kinetic_guitar_pick_scrape",
+        "kinetic_guitar_pick_scrape.wav",
+        "cinematic",
+        ["electric", "guitar", "pick", "scrape", "slide", "riser", "kinetic", "transition"],
+        d3,
+        _amp_overdrive(scrape * env3, drive=3.0),
+    ))
+
+    # 4. Electric guitar harmonic pluck (bright UI / flash pop)
+    d4 = 0.32
+    t4 = np.linspace(0, d4, int(sr * d4), endpoint=False)
+    harm = (
+        0.55 * _karplus_strong(329.63, d4, sr, damping=0.996, brightness=0.82, rng=rng)
+        + 0.45 * _karplus_strong(659.25, d4, sr, damping=0.994, brightness=0.88, rng=rng)
+    )
+    env4 = np.minimum(1.0, t4 / 0.002) * np.exp(-7.5 * t4)
+    specs.append((
+        "kinetic_guitar_harmonic_pluck",
+        "kinetic_guitar_harmonic_pluck.wav",
+        "objects",
+        ["electric", "guitar", "harmonic", "pluck", "bright", "flash", "kinetic", "pop"],
+        d4,
+        _amp_overdrive(harm * env4, drive=2.2),
+    ))
+
+    # 5. Electric guitar bend stinger
+    d5 = 0.42
+    t5 = np.linspace(0, d5, int(sr * d5), endpoint=False)
+    bend_f = 293.66 + (329.63 - 293.66) * (1.0 - np.exp(-7.0 * t5))
+    bend_ph = np.cumsum(2 * np.pi * bend_f / sr)
+    bend_sig = 0.65 * np.sin(bend_ph) + 0.40 * np.sin(2.0 * bend_ph) + 0.25 * np.sin(3.0 * bend_ph)
+    env5 = np.minimum(1.0, t5 / 0.005) * np.exp(-5.0 * t5)
+    specs.append((
+        "kinetic_guitar_bend_stinger",
+        "kinetic_guitar_bend_stinger.wav",
+        "impacts",
+        ["electric", "guitar", "bend", "stinger", "kinetic", "riff", "impact", "lead"],
+        d5,
+        _amp_overdrive(bend_sig * env5, drive=4.0),
+    ))
+
+    # 6. Kinetic camera flash + shutter snap
+    d6 = 0.22
+    t6 = np.linspace(0, d6, int(sr * d6), endpoint=False)
+    c1 = rng.normal(0, 1, size=t6.size) * np.exp(-85.0 * t6)
+    t_c2 = np.maximum(0.0, t6 - 0.042)
+    c2 = np.where(t6 >= 0.042, rng.normal(0, 1, size=t6.size) * np.exp(-95.0 * t_c2), 0.0)
+    cap_chirp = np.sin(2 * np.pi * (3400.0 * np.exp(-28.0 * t6) + 600.0) * t6) * np.exp(-45.0 * t6)
+    thump = np.sin(2 * np.pi * 115.0 * t6) * np.exp(-30.0 * t6)
+    shutter_pop = 0.55 * c1 + 0.45 * c2 + 0.30 * cap_chirp + 0.45 * thump
+    shutter_pop /= np.max(np.abs(shutter_pop)) or 1.0
+    specs.append((
+        "kinetic_flash_shutter_pop",
+        "kinetic_flash_shutter_pop.wav",
+        "objects",
+        ["flash", "shutter", "camera", "click", "pop", "kinetic", "snap", "photo"],
+        d6,
+        shutter_pop,
+    ))
+
+    # 7. Kinetic 3-shot DSLR shutter burst
+    d7 = 0.30
+    t7 = np.linspace(0, d7, int(sr * d7), endpoint=False)
+    burst = np.zeros_like(t7)
+    for offset in (0.0, 0.095, 0.19):
+        dt = np.maximum(0.0, t7 - offset)
+        mask = t7 >= offset
+        snap = (rng.normal(0, 1, size=t7.size) * np.exp(-90.0 * dt) + 0.45 * np.sin(2 * np.pi * 130.0 * dt) * np.exp(-40.0 * dt))
+        burst += np.where(mask, snap, 0.0)
+    burst /= np.max(np.abs(burst)) or 1.0
+    specs.append((
+        "kinetic_shutter_burst",
+        "kinetic_shutter_burst.wav",
+        "objects",
+        ["shutter", "camera", "burst", "motor", "click", "kinetic", "rapid", "snap"],
+        d7,
+        burst,
+    ))
+
+    # 8. Kinetic flash zap impact
+    d8 = 0.32
+    t8 = np.linspace(0, d8, int(sr * d8), endpoint=False)
+    zap = np.sin(2 * np.pi * (2600.0 * np.exp(-22.0 * t8) + 140.0) * t8) * np.exp(-20.0 * t8)
+    sub = np.sin(2 * np.pi * (85.0 * np.exp(-5.0 * t8)) * t8) * np.exp(-11.0 * t8)
+    flash_zap = 0.45 * zap + 0.70 * sub + 0.25 * rng.normal(0, 1, size=t8.size) * np.exp(-60.0 * t8)
+    flash_zap /= np.max(np.abs(flash_zap)) or 1.0
+    specs.append((
+        "kinetic_flash_zap_hit",
+        "kinetic_flash_zap_hit.wav",
+        "impacts",
+        ["flash", "zap", "light", "impact", "kinetic", "pop", "reveal", "hit"],
+        d8,
+        flash_zap,
+    ))
+
+    new_assets: list[SFXAsset] = []
+    for asset_id, fname, cat, tags, dur, wav_data in specs:
+        fpath = pack_dir / fname
+        if not fpath.exists():
+            _write_wav_mono(fpath, wav_data.astype(np.float32), sr)
+        new_assets.append(
+            SFXAsset(
+                asset_id=asset_id,
+                file_path=str(fpath),
+                category=cat,
+                tags=tags,
+                duration_sec=dur,
+                sample_rate=sr,
+                licence="CC0-1.0 (Procedural Kinetic Pack)",
+                commercial_use=True,
+            )
+        )
+
+    if index_json and Path(index_json).exists():
+        idx_path = Path(index_json)
+        existing = json.loads(idx_path.read_text(encoding="utf-8"))
+        by_id = {item["asset_id"]: item for item in existing}
+        changed = False
+        for asset in new_assets:
+            if asset.asset_id not in by_id:
+                existing.append(asdict(asset))
+                changed = True
+        if changed:
+            idx_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+
+    return new_assets
+
+
 class SFXLibraryIndex:
     """Searchable local SFX index using tag + category overlap."""
 
