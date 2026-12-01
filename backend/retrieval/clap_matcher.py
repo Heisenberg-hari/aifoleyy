@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import hashlib
 from pathlib import Path
 from typing import Sequence
 
@@ -116,7 +117,15 @@ class ClapSFXMatcher:
         return (vec / norm) if norm > 1e-8 else vec
 
     def _encode_audio(self, file_path: str | Path) -> np.ndarray | None:
-        key = str(Path(file_path).resolve())
+        path = Path(file_path).resolve()
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        # Include model and file version: replacements at the same path must
+        # not silently reuse an embedding for the previous audio contents.
+        fingerprint = f"{self.model_name}|{path}|{stat.st_size}|{stat.st_mtime_ns}"
+        key = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
         if key in self._audio_emb_cache and self._audio_emb_cache[key].ndim == 1:
             return self._audio_emb_cache[key]
         if not self._ensure_loaded():

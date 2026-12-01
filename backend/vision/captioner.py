@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import hashlib
 import re
 from dataclasses import dataclass
 from typing import Sequence
@@ -52,6 +53,11 @@ ELEMENT_KEYWORDS: dict[str, str] = {
     "bird": "birds chirping",
     "car": "car engine",
     "truck": "car engine",
+    "radar": "radar beep scan",
+    "screen": "digital scan beep",
+    "monitor": "digital scan beep",
+    "poster": "paper cutout whoosh",
+    "collage": "paper cutout whoosh",
 }
 
 # Stage 3: Action keywords
@@ -67,6 +73,8 @@ ACTION_KEYWORDS: dict[str, str] = {
     "explosion": "explosion boom",
     "talking": "crowd talking",
     "cheering": "crowd cheering",
+    "flash": "camera flash whoosh",
+    "bright": "flash reveal whoosh",
 }
 
 SCENE_SFX_KEYWORDS: dict[str, str] = {**AMBIENCE_KEYWORDS, **ELEMENT_KEYWORDS, **ACTION_KEYWORDS}
@@ -125,6 +133,9 @@ class KeyframeCaptioner:
             model_id, torch_dtype=dtype
         ).to(self.device)
         self.model.eval()
+        # Several pipeline stages can select the same nearest frame. Keep
+        # frame analyses for this run so those duplicates cost no extra passes.
+        self._analysis_cache: dict[bytes, SceneStageAnalysis] = {}
 
     def _generate(self, rgb_uint8: np.ndarray, prompt: str) -> str:
         pil_img = Image.fromarray(rgb_uint8)
@@ -145,12 +156,17 @@ class KeyframeCaptioner:
 
     def analyze_scene_stages(self, rgb_uint8: np.ndarray) -> SceneStageAnalysis:
         """Run 3 targeted visual passes: (1) Ambience, (2) Elements/Living, (3) Actions."""
+        frame = np.ascontiguousarray(rgb_uint8)
+        cache_key = hashlib.blake2b(frame.view(np.uint8), digest_size=16).digest()
+        cached = self._analysis_cache.get(cache_key)
+        if cached is not None:
+            return cached
         amb_cap = self._generate(rgb_uint8, "the environment and setting is")
         elem_cap = self._generate(rgb_uint8, "a photo of")
         act_cap = self._generate(rgb_uint8, "the person or object is")
 
         combined = f"{amb_cap} {elem_cap} {act_cap}"
-        return SceneStageAnalysis(
+        analysis = SceneStageAnalysis(
             ambience_caption=amb_cap,
             elements_caption=elem_cap,
             action_caption=act_cap,
@@ -158,6 +174,8 @@ class KeyframeCaptioner:
             element_queries=_match_keywords(combined, ELEMENT_KEYWORDS),
             action_queries=_match_keywords(combined, ACTION_KEYWORDS),
         )
+        self._analysis_cache[cache_key] = analysis
+        return analysis
 
     def caption_frame(self, rgb_uint8: np.ndarray, prompt: str = "a photo of") -> str:
         return self.analyze_scene_stages(rgb_uint8).summary
@@ -166,6 +184,7 @@ class KeyframeCaptioner:
         return [self.caption_frame(f) for f in frames]
 
     def unload(self) -> None:
+        self._analysis_cache.clear()
         del self.model
         del self.processor
         gc.collect()

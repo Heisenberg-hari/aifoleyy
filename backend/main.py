@@ -334,7 +334,7 @@ def run_autofoley_pipeline(
 class ProcessVideoRequest(BaseModel):
     video_path: str = Field(..., description="Local path to input video clip")
     out_dir: str = Field(str(ROOT / "data" / "manifests" / "latest"))
-    preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|stylised)$")
+    preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|fast_paced|stylised)$")
     use_freesound: bool = False
     custom_sfx_dir: str | None = None
     use_vlm: bool = False

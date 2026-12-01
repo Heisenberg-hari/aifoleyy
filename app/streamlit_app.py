@@ -92,7 +92,7 @@ with st.sidebar:
     )
     preset = st.selectbox(
         "Sound Design Preset",
-        ["feel_good", "balanced", "cinematic", "natural", "stylised"],
+        ["feel_good", "balanced", "cinematic", "fast_paced", "natural", "stylised"],
         index=0,
     )
     default_custom = r"C:\project files\prfile\Daxshn SFX 2\KAVANGUN SFX"

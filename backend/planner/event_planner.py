@@ -26,6 +26,7 @@ STYLE_PRESETS = {
     "natural": {"gain_offset_db": -3.0, "whoosh_pre_roll": 0.05, "include_transitions": False, "stack_layers": False, "soft_only": True},
     "balanced": {"gain_offset_db": -1.5, "whoosh_pre_roll": 0.10, "include_transitions": True, "stack_layers": False, "soft_only": False},
     "cinematic": {"gain_offset_db": 0.0, "whoosh_pre_roll": 0.15, "include_transitions": True, "stack_layers": True, "soft_only": False},
+    "fast_paced": {"gain_offset_db": 0.5, "whoosh_pre_roll": 0.05, "include_transitions": True, "stack_layers": True, "soft_only": False},
     "stylised": {"gain_offset_db": 1.0, "whoosh_pre_roll": 0.18, "include_transitions": True, "stack_layers": True, "soft_only": False},
 }
 
@@ -85,6 +86,7 @@ def plan_sound_events(
     cfg = STYLE_PRESETS.get(preset, STYLE_PRESETS["balanced"])
     do_stack = multi_layer and cfg["stack_layers"]
     soft_only = cfg.get("soft_only", False)
+    is_fast = preset == "fast_paced"
     db_off = cfg["gain_offset_db"]
     events: list[SoundEvent] = []
     idx = 1
@@ -265,16 +267,16 @@ def plan_sound_events(
                     target_db=round(-12.0 + db_off, 1),
                     highpass_hz=None,
                     confidence=cue.confidence,
-                    retrieval_query=f"heavy impact hit {scene_kw}".strip(),
+                    retrieval_query=(f"flash reveal hit {scene_kw}".strip() if is_fast else f"heavy impact hit {scene_kw}".strip()),
                     generation_prompt=f"Physical impact: {cap}",
                     layers=["impact_hit"],
                     visual_caption=cap,
                 )
             )
             idx += 1
-        elif cue.cue_type == "motion_burst" and (cue_captions is None or scene_kw):
+        elif cue.cue_type == "motion_burst" and (cue_captions is None or scene_kw or is_fast):
             onset = max(0.0, round(cue.timestamp_sec - cfg["whoosh_pre_roll"] * 0.5, 4))
-            foley_q = " ".join(scene_kw.split()[:2]) if scene_kw else "movement swing whoosh foley"
+            foley_q = " ".join(scene_kw.split()[:2]) if scene_kw else ("short whoosh swipe" if is_fast else "movement swing whoosh foley")
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
@@ -307,12 +309,13 @@ def plan_sound_events(
         cap = cue_captions[cue_i] if (cue_captions and cue_i < len(cue_captions)) else ""
         scaled_int = round(min(1.0, cue.intensity), 3)
 
-        if do_stack and cue.timestamp_sec >= 1.0:
+        riser_pre = 0.5 if is_fast else 1.0
+        if do_stack and cue.timestamp_sec >= riser_pre:
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
                     track=TRACK_TRANSITIONS,
-                    start_time=round(cue.timestamp_sec - 1.0, 4),
+                    start_time=round(cue.timestamp_sec - riser_pre, 4),
                     onset_time=cue.timestamp_sec,
                     end_time=cue.timestamp_sec,
                     event_type="riser",
@@ -332,13 +335,15 @@ def plan_sound_events(
             idx += 1
 
         onset = max(0.0, round(cue.timestamp_sec - cfg["whoosh_pre_roll"], 4))
+        whoosh_end = min(duration_sec, round(cue.timestamp_sec + 0.35, 4)) if is_fast else min(duration_sec, cue.end_sec)
+        whoosh_q = "soft slow whoosh" if soft_only else ("short whoosh swipe" if is_fast else "cinematic transition whoosh sweep")
         events.append(
             SoundEvent(
                 event_id=f"event_{idx:04d}",
                 track=TRACK_TRANSITIONS,
                 start_time=onset,
                 onset_time=cue.timestamp_sec,
-                end_time=min(duration_sec, cue.end_sec),
+                end_time=whoosh_end,
                 event_type="transition_whoosh",
                 category="cinematic",
                 description="Stage 4 Cut Transition Whoosh",
@@ -347,7 +352,7 @@ def plan_sound_events(
                 target_db=round((-26.0 if soft_only else -19.0) + db_off, 1),
                 highpass_hz=85.0,
                 confidence=cue.confidence,
-                retrieval_query="soft slow whoosh" if soft_only else "cinematic transition whoosh sweep",
+                retrieval_query=whoosh_q,
                 generation_prompt=f"Transition whoosh: {cap}",
                 layers=["whoosh"],
                 visual_caption=cap,
@@ -356,13 +361,14 @@ def plan_sound_events(
         idx += 1
 
         if do_stack and cue.timestamp_sec + 0.3 <= duration_sec:
+            boom_dur = 0.6 if is_fast else 1.1
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",
                     track=TRACK_TRANSITIONS,
                     start_time=cue.timestamp_sec,
                     onset_time=cue.timestamp_sec,
-                    end_time=min(duration_sec, round(cue.timestamp_sec + 1.1, 4)),
+                    end_time=min(duration_sec, round(cue.timestamp_sec + boom_dur, 4)),
                     event_type="sub_boom",
                     category="impacts",
                     description="Stage 4 Post-cut Sub-Boom",
