@@ -224,7 +224,21 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
           }
         }
         if (chosenIdx === -1) {
-          // All current tracks overlap: pick the track that finishes earliest
+          // Dynamically add a new audio track via QE if all current tracks overlap
+          try {
+            app.enableQE();
+            var qeSeq = qe.project.getActiveSequence();
+            if (qeSeq && qeSeq.addTracks) {
+              qeSeq.addTracks(0, 0, 1);
+              var newIdx = seq.audioTracks.numTracks - 1;
+              emptyTracks.push(newIdx);
+              trackEndSec[newIdx] = -1;
+              chosenIdx = newIdx;
+            }
+          } catch (_) {}
+        }
+        if (chosenIdx === -1) {
+          // Fallback: pick the track that finishes earliest
           chosenIdx = emptyTracks[0];
           for (var m = 1; m < emptyTracks.length; m++) {
             if (trackEndSec[emptyTracks[m]] < trackEndSec[chosenIdx]) {
