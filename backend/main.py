@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -289,11 +290,12 @@ def run_autofoley_pipeline(
             sfx_gen.unload()
         manifest_events = [m for m in manifest_events if m]
 
-    _report(88, "Mixing 5-track stems & Premiere timeline...")
-    track_stems = export_track_stems(manifest_events, meta.duration_sec, out_root / "tracks")
+    _report(88, "Preparing individual SFX clips & Premiere timeline...")
+    track_stems: dict[str, str] = {}
     mixed_wav: Path | None = None
     preview_mp4: Path | None = None
     if render_preview:
+        track_stems = export_track_stems(manifest_events, meta.duration_sec, out_root / "tracks")
         mixed_wav = mix_sfx_timeline(manifest_events, meta.duration_sec, out_root / "mixed_sfx.wav")
         preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
     premiere_xml = export_premiere_xml(
@@ -403,10 +405,14 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
         if req.job_id:
             _JOB_PROGRESS[req.job_id] = {"percent": pct, "step": step}
 
+    out_dir_target = Path(req.out_dir)
+    if not req.render_preview and out_dir_target == (ROOT / "data" / "manifests" / "latest"):
+        out_dir_target = ROOT / "data" / "manifests" / f"ppro_{int(time.time() * 1000)}"
+
     try:
         return run_autofoley_pipeline(
             vp,
-            req.out_dir,
+            out_dir_target,
             preset=req.preset,
             use_freesound=req.use_freesound,
             custom_sfx_dir=req.custom_sfx_dir,
