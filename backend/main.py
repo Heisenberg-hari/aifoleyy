@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.audio import AudioLDMSFXGenerator, export_track_stems, mix_sfx_timeline, mux_audio_onto_video, prepare_event_audio
@@ -278,6 +279,13 @@ class ProcessVideoRequest(BaseModel):
 
 
 app = FastAPI(title="AutoFoley AI Backend", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
