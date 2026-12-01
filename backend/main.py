@@ -165,11 +165,27 @@ def run_autofoley_pipeline(
 
     manifest_events: list[dict[str, Any]] = []
     asset_use_counts: dict[str, int] = {}
-    last_asset_id: str | None = None
+    recent_asset_ids: list[str] = []
+    recent_families: list[str] = []
+    last_flash_time: float = -999.0
     max_asset_repeats = 4 if preset == "kinetic" else (6 if preset == "fast_paced" else 999)
+    pitch_variations = (0.0, -1.8, 2.2, -3.2)
+
+    def _sfx_family(tags: list[str], aid: str) -> str:
+        text = f"{aid} {' '.join(tags)}".lower()
+        for fam in ("flash", "shutter", "guitar", "energy", "mograph", "glitch", "whoosh", "riser", "sub"):
+            if fam in text:
+                return fam
+        return "other"
+
     fallback_gen_events: list[tuple[int, Any, float]] = []
     try:
         for ev in events:
+            # Sound-engineer pacing: leave breathing room ("1 vitu onnu") on rapid back-to-back flashes
+            if preset in ("kinetic", "fast_paced") and "flash_shutter" in ev.layers:
+                if ev.start_time - last_flash_time < 0.42:
+                    continue
+                last_flash_time = ev.start_time
             candidates = []
             search_k = 24 if preset in ("kinetic", "fast_paced") else 8
             if fs_key and ev.event_type not in cinematic_types:
@@ -232,9 +248,16 @@ def run_autofoley_pipeline(
                     else 0.0
                 )
                 uses = asset_use_counts.get(cand.asset_id, 0)
-                diversity_pen = (-0.45 if preset in ("kinetic", "fast_paced") else -0.12) * uses
-                repeat_pen = -2.0 if cand.asset_id == last_asset_id else 0.0
-                total_score = clap_scores[ci] + fb_score + diversity_pen + repeat_pen
+                diversity_pen = (-0.45 if preset in ("kinetic", "fast_paced", "sound_engineering") else -0.12) * uses
+                repeat_pen = -5.0 if cand.asset_id in recent_asset_ids else 0.0
+                cand_fam = _sfx_family(cand.tags, cand.asset_id)
+                fam_pen = 0.0
+                if preset in ("kinetic", "fast_paced", "sound_engineering") and recent_families:
+                    if len(recent_families) >= 2 and recent_families[-1] == cand_fam and recent_families[-2] == cand_fam:
+                        fam_pen = -4.0  # Never >2 consecutive from same family
+                    elif recent_families[-1] == cand_fam:
+                        fam_pen = -1.5  # Encourage alternating ("1 vitu onnu")
+                total_score = clap_scores[ci] + fb_score + diversity_pen + repeat_pen + fam_pen
                 if total_score > best_score:
                     best_score = total_score
                     best_idx = ci
@@ -251,8 +274,15 @@ def run_autofoley_pipeline(
                 continue
 
             asset = candidates[best_idx]
-            last_asset_id = asset.asset_id
-            asset_use_counts[asset.asset_id] = asset_use_counts.get(asset.asset_id, 0) + 1
+            prev_uses = asset_use_counts.get(asset.asset_id, 0)
+            asset_use_counts[asset.asset_id] = prev_uses + 1
+            recent_asset_ids = (recent_asset_ids + [asset.asset_id])[-2:]
+            recent_families = (recent_families + [_sfx_family(asset.tags, asset.asset_id)])[-2:]
+            pitch_st = (
+                pitch_variations[prev_uses % len(pitch_variations)]
+                if ev.event_type not in ("room_ambience", "sub_boom")
+                else 0.0
+            )
             dur = max(0.15, ev.end_time - ev.start_time)
             ev_num = ev.event_id.replace("event_", "")
             q_slug = "_".join((ev.retrieval_query or ev.event_type).split()[:3])
@@ -269,6 +299,7 @@ def run_autofoley_pipeline(
                 trim_silence=(ev.event_type not in ("room_ambience", "riser")),
                 highpass_hz=ev.highpass_hz,
                 align_end=(ev.event_type == "riser"),
+                pitch_semitones=pitch_st,
             )
             record = ev.to_dict()
             # Peak-align whooshes/transitions so their loudest crest lands on the cut frame

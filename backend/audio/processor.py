@@ -86,14 +86,24 @@ def prepare_event_audio(
     trim_silence: bool = True,
     highpass_hz: float | None = None,
     align_end: bool = False,
+    pitch_semitones: float = 0.0,
 ) -> tuple[Path, float]:
-    """Process event WAV with optional HPF EQ, target dBFS leveling, and crossfades."""
+    """Process event WAV with optional HPF EQ, pitch variation, target dBFS leveling, and crossfades."""
     samples, sr = _load_audio_mono(Path(src_wav))
     if samples.size == 0:
         raise ValueError(f"Empty audio file: {src_wav}")
 
     if trim_silence:
         samples = trim_leading_silence(samples, sr)
+
+    if abs(pitch_semitones) > 0.05 and samples.size > 16:
+        rate = 2.0 ** (pitch_semitones / 12.0)
+        new_n = max(16, int(round(samples.size / rate)))
+        samples = np.interp(
+            np.linspace(0.0, samples.size - 1, new_n),
+            np.arange(samples.size),
+            samples,
+        ).astype(np.float32)
 
     if highpass_hz is not None and highpass_hz > 0:
         samples = apply_highpass_eq(samples, sr, cutoff_hz=highpass_hz)
