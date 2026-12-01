@@ -106,9 +106,54 @@
     writeQueue(remaining);
   }
 
+  function saveSession(uid, email) {
+    const payload = JSON.stringify({ uid: uid, email: email });
+    localStorage.setItem(USER_CACHE_KEY, payload);
+    if (typeof window.require === "function") {
+      try {
+        const fs = window.require("fs");
+        const path = window.require("path");
+        const sessFile = path.join(window.process.env.APPDATA || ".", "Adobe", "CEP", "extensions", "com.autofoley.ai", "session.json");
+        fs.mkdirSync(path.dirname(sessFile), { recursive: true });
+        fs.writeFileSync(sessFile, payload, "utf8");
+      } catch (_) {}
+    }
+  }
+
+  function loadSession() {
+    try {
+      const ls = JSON.parse(localStorage.getItem(USER_CACHE_KEY) || "null");
+      if (ls && ls.uid) return ls;
+    } catch (_) {}
+    if (typeof window.require === "function") {
+      try {
+        const fs = window.require("fs");
+        const path = window.require("path");
+        const sessFile = path.join(window.process.env.APPDATA || ".", "Adobe", "CEP", "extensions", "com.autofoley.ai", "session.json");
+        if (fs.existsSync(sessFile)) {
+          const d = JSON.parse(fs.readFileSync(sessFile, "utf8"));
+          if (d && d.uid) return d;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function clearSession() {
+    localStorage.removeItem(USER_CACHE_KEY);
+    if (typeof window.require === "function") {
+      try {
+        const fs = window.require("fs");
+        const path = window.require("path");
+        const sessFile = path.join(window.process.env.APPDATA || ".", "Adobe", "CEP", "extensions", "com.autofoley.ai", "session.json");
+        if (fs.existsSync(sessFile)) fs.unlinkSync(sessFile);
+      } catch (_) {}
+    }
+  }
+
   function unlockUI(uid, email) {
     currentUid = uid;
-    localStorage.setItem(USER_CACHE_KEY, JSON.stringify({ uid: uid, email: email }));
+    saveSession(uid, email);
     authGate.classList.add("hidden");
     pluginApp.classList.remove("hidden");
     userBadge.textContent = "AutoFoley Pro";
@@ -160,23 +205,16 @@
     return false;
   }
 
-  // Restore cached session immediately if offline
-  try {
-    const cached = JSON.parse(localStorage.getItem(USER_CACHE_KEY) || "null");
-    if (cached && cached.uid) {
-      unlockUI(cached.uid, cached.email);
-    }
-  } catch (_) {}
+  // Restore cached session immediately (persists across panel close/reopen & offline)
+  const cachedSess = loadSession();
+  if (cachedSess && cachedSess.uid) {
+    unlockUI(cachedSess.uid, cachedSess.email);
+  }
 
   if (auth) {
     auth.onAuthStateChanged((user) => {
       if (user) {
         unlockUI(user.uid, user.email || user.displayName || "Member");
-      } else if (navigator.onLine) {
-        currentUid = null;
-        localStorage.removeItem(USER_CACHE_KEY);
-        authGate.classList.remove("hidden");
-        pluginApp.classList.add("hidden");
       }
     });
   }
@@ -272,7 +310,7 @@
   });
 
   document.getElementById("logoutBtn").addEventListener("click", async () => {
-    localStorage.removeItem(USER_CACHE_KEY);
+    clearSession();
     currentUid = null;
     if (auth) await auth.signOut();
     authGate.classList.remove("hidden");
