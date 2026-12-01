@@ -42,7 +42,9 @@ function _findClipMedia(seq) {
 
       var info = {
         mediaPath: mp,
-        startTicks: clip.start ? clip.start.ticks : "0"
+        startTicks: clip.start ? clip.start.ticks : "0",
+        inPointSec: clip.inPoint ? clip.inPoint.seconds : 0,
+        outPointSec: clip.outPoint ? clip.outPoint.seconds : 0
       };
       try {
         if (clip.isSelected && clip.isSelected()) {
@@ -72,7 +74,7 @@ function getActiveSequenceInfo() {
     if (!found) {
       return '{"ok":false,"error":"No video clip with a media file found in sequence ' + _esc(seq.name) + '."}';
     }
-    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '"}';
+    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '","inPointSec":' + found.inPointSec + ',"outPointSec":' + found.outPointSec + '}';
   } catch (e) {
     return '{"ok":false,"error":"' + _esc(e) + '"}';
   }

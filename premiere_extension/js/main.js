@@ -288,6 +288,8 @@
     const base = apiUrlEl.value.replace(/\/$/, "");
     let vp = videoPathEl.value.trim();
     let clipStartTicks = "0";
+    let clipInSec = null;
+    let clipOutSec = null;
     let detectErr = "";
     if (!vp) {
       setStatus("Detecting active sequence clip...");
@@ -304,6 +306,10 @@
       if (detected && detected.ok && detected.mediaPath) {
         vp = detected.mediaPath;
         clipStartTicks = detected.startTicks || "0";
+        if (typeof detected.inPointSec === "number" && typeof detected.outPointSec === "number" && detected.outPointSec > detected.inPointSec) {
+          clipInSec = detected.inPointSec;
+          clipOutSec = detected.outPointSec;
+        }
       } else {
         detectErr = (detected && detected.error) || "No active clip detected.";
       }
@@ -336,7 +342,9 @@
           use_vlm: useVlmEl.checked,
           use_clap: useClapEl.checked,
           multi_layer: multiLayerEl.checked,
-          reusable_sfx_dir: pluginSfxDir
+          reusable_sfx_dir: pluginSfxDir,
+          clip_in_sec: clipInSec,
+          clip_out_sec: clipOutSec
         })
       });
       const manifest = await safeJson(r);

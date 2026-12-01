@@ -60,29 +60,46 @@ def extract_frames(
     video_path: str | Path,
     sample_fps: float = 8.0,
     target_width: int = 320,
+    in_sec: float | None = None,
+    out_sec: float | None = None,
 ) -> tuple[VideoMetadata, list[VideoSample]]:
-    """Sample resized RGB frames at ``sample_fps`` while preserving exact timestamps."""
+    """Sample resized RGB frames at ``sample_fps`` within [in_sec, out_sec] with 0-based timestamps."""
     meta = inspect_video(video_path)
     cap = cv2.VideoCapture(str(video_path))
     samples: list[VideoSample] = []
     step = max(1, int(round(meta.fps / sample_fps))) if meta.fps > 0 else 1
 
+    start_sec = max(0.0, float(in_sec)) if in_sec is not None else 0.0
+    end_sec = min(meta.duration_sec, float(out_sec)) if (out_sec is not None and out_sec > start_sec) else meta.duration_sec
+    start_frame = int(round(start_sec * meta.fps)) if meta.fps > 0 else 0
+    end_frame = int(round(end_sec * meta.fps)) if meta.fps > 0 else meta.frame_count
+
     try:
-        idx = 0
-        while True:
+        if start_frame > 0:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+        idx = start_frame
+        while idx <= end_frame:
             ok, frame_bgr = cap.read()
             if not ok:
                 break
-            if idx % step == 0:
+            if (idx - start_frame) % step == 0:
                 h, w = frame_bgr.shape[:2]
                 if w > target_width > 0:
                     new_h = max(1, int(round(h * (target_width / w))))
                     frame_bgr = cv2.resize(frame_bgr, (target_width, new_h), interpolation=cv2.INTER_AREA)
                 rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-                ts = round(idx / meta.fps, 4) if meta.fps > 0 else 0.0
+                ts = round((idx - start_frame) / meta.fps, 4) if meta.fps > 0 else 0.0
                 samples.append(VideoSample(frame_idx=idx, timestamp_sec=ts, rgb=rgb))
             idx += 1
     finally:
         cap.release()
 
-    return meta, samples
+    trimmed_meta = VideoMetadata(
+        path=meta.path,
+        fps=meta.fps,
+        frame_count=max(1, end_frame - start_frame),
+        duration_sec=round(max(0.2, end_sec - start_sec), 4),
+        width=meta.width,
+        height=meta.height,
+    )
+    return trimmed_meta, samples

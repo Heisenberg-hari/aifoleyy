@@ -42,6 +42,8 @@ def run_autofoley_pipeline(
     use_feedback_reranker: bool = True,
     use_generative_sfx: bool = False,
     reusable_sfx_dir: str | Path | None = None,
+    clip_in_sec: float | None = None,
+    clip_out_sec: float | None = None,
 ) -> dict[str, Any]:
     """Run the full local-first AutoFoley MVP pipeline on a video file."""
     out_root = Path(out_dir)
@@ -65,14 +67,18 @@ def run_autofoley_pipeline(
         index_custom_sfx_folder(reusable_dir, reusable_meta)
         reusable_index = SFXLibraryIndex(reusable_meta)
 
-    meta, samples = extract_frames(video_path, sample_fps=24.0, target_width=160)
+    meta, samples = extract_frames(
+        video_path, sample_fps=24.0, target_width=160, in_sec=clip_in_sec, out_sec=clip_out_sec
+    )
     cues = analyze_visual_cues(samples)
 
     cue_captions: list[str] | None = None
     ambience_caption = ""
     shot_contexts: list[tuple[float, float, str]] = []
     if use_vlm and samples:
-        _, vlm_samples = extract_frames(video_path, sample_fps=2.0, target_width=480)
+        _, vlm_samples = extract_frames(
+            video_path, sample_fps=2.0, target_width=480, in_sec=clip_in_sec, out_sec=clip_out_sec
+        )
         cap_pool = vlm_samples if vlm_samples else samples
         # Build shot intervals from scene_cut timestamps
         cut_times = sorted(
@@ -302,6 +308,8 @@ class ProcessVideoRequest(BaseModel):
     multi_layer: bool = True
     use_clap: bool = False
     reusable_sfx_dir: str | None = None
+    clip_in_sec: float | None = None
+    clip_out_sec: float | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -362,6 +370,8 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
             multi_layer=req.multi_layer,
             use_clap=req.use_clap,
             reusable_sfx_dir=req.reusable_sfx_dir,
+            clip_in_sec=req.clip_in_sec,
+            clip_out_sec=req.clip_out_sec,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
