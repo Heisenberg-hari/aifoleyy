@@ -222,7 +222,11 @@ def run_autofoley_pipeline(
             asset = candidates[best_idx]
             asset_use_counts[asset.asset_id] = asset_use_counts.get(asset.asset_id, 0) + 1
             dur = max(0.15, ev.end_time - ev.start_time)
-            out_wav = audio_dir / f"{ev.event_id}_{ev.event_type}.wav"
+            ev_num = ev.event_id.replace("event_", "")
+            q_slug = "_".join((ev.retrieval_query or ev.event_type).split()[:3])
+            q_slug = "".join(c if c.isalnum() or c == "_" else "_" for c in q_slug).strip("_")
+            aid_slug = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in asset.asset_id).strip("_")[:24]
+            out_wav = audio_dir / f"{ev_num}_{q_slug}_{aid_slug}.wav"
             _, peak_offset = prepare_event_audio(
                 asset.file_path,
                 out_wav,
