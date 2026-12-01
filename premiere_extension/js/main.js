@@ -124,6 +124,42 @@
     }
   }
 
+  async function ensureBackendRunning(base) {
+    const ping = async () => {
+      try {
+        const r = await fetch(base + "/health");
+        return r.ok;
+      } catch (_) {
+        return false;
+      }
+    };
+    if (await ping()) return true;
+
+    if ((base.includes("127.0.0.1") || base.includes("localhost")) && typeof window.require === "function") {
+      setStatus("Starting local AutoFoley engine...");
+      try {
+        const cp = window.require("child_process");
+        const child = cp.spawn(
+          "C:\\Users\\harip\\Downloads\\autofoley_ai\\.venv\\Scripts\\python.exe",
+          ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "8000"],
+          {
+            cwd: "C:\\Users\\harip\\Downloads\\autofoley_ai",
+            env: Object.assign({}, window.process.env, { PYTHONPATH: "C:\\Users\\harip\\Downloads\\autofoley_ai" }),
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true
+          }
+        );
+        child.unref();
+      } catch (_) {}
+      for (let i = 0; i < 15; i++) {
+        await new Promise((res) => setTimeout(res, 1000));
+        if (await ping()) return true;
+      }
+    }
+    return false;
+  }
+
   // Restore cached session immediately if offline
   try {
     const cached = JSON.parse(localStorage.getItem(USER_CACHE_KEY) || "null");
@@ -263,6 +299,10 @@
       return;
     }
     setStatus("Generating SFX from text: '" + prompt + "'...");
+    if (!(await ensureBackendRunning(base))) {
+      setStatus("Engine offline. Could not reach " + base);
+      return;
+    }
     const pluginSfxDir = await new Promise((resolve) => {
       cs.evalScript("getPluginStoragePath()", (res) => {
         try {
@@ -334,6 +374,10 @@
       return;
     }
     videoPathEl.value = vp;
+    if (!(await ensureBackendRunning(base))) {
+      setStatus("Engine offline. Could not reach " + base);
+      return;
+    }
     setStatus("Analyzing scenes and placing 5-track SFX automatically...");
     eventsEl.innerHTML = "";
     const pluginSfxDir = await new Promise((resolve) => {
@@ -382,7 +426,7 @@
         try {
           const imp = JSON.parse(impRes);
           if (imp.ok) {
-            setStatus("Auto-placed " + imp.placedTracks + " SFX tracks onto your timeline!");
+            setStatus("Placed " + imp.placedTracks + " SFX stem(s) on empty audio tracks. Existing audio was preserved.");
           } else {
             setStatus("Generated " + manifest.event_count + " events (Premiere note: " + imp.error + ")");
           }

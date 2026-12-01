@@ -413,20 +413,54 @@ def generate_sfx_from_text(req: GenerateSFXRequest) -> dict[str, Any]:
     target_dir.mkdir(parents=True, exist_ok=True)
     slug = "".join(c if c.isalnum() else "_" for c in req.prompt.lower()).strip("_")[:36] or "custom_sfx"
     out_wav = target_dir / f"gen_{slug}.wav"
+
+    # Try local AudioLDM first if cached; otherwise fall back to Freesound/local SFX + CLAP
     gen = AudioLDMSFXGenerator(cache_dir=target_dir)
+    generated: Path | None = None
     try:
         generated = gen.generate_sfx(req.prompt, out_wav, duration_sec=req.duration_sec)
+    except Exception:
+        generated = None
     finally:
         gen.unload()
-    if generated is None or not generated.exists():
-        raise HTTPException(
-            status_code=503,
-            detail="AudioLDM model weights not cached or unavailable offline.",
-        )
+
+    if generated is not None and generated.exists():
+        return {
+            "ok": True,
+            "asset_id": generated.stem,
+            "wav_path": str(generated),
+            "prompt": req.prompt,
+            "duration_sec": req.duration_sec,
+        }
+
+    # Fast fallback: search Freesound CC0 + local SFX library
+    sfx_dir = ROOT / "sfx_library"
+    candidates = []
+    fs_key = load_freesound_key()
+    if fs_key:
+        try:
+            candidates = search_freesound_cc0(req.prompt, cache_dir=sfx_dir / "freesound_cache", api_key=fs_key, limit=6)
+        except Exception:
+            candidates = []
+    if not candidates:
+        custom_meta = sfx_dir / "metadata" / "custom_index.json"
+        meta_json = custom_meta if custom_meta.exists() else ensure_starter_sfx_library(sfx_dir)
+        candidates = SFXLibraryIndex(meta_json).search(req.prompt, top_k=6)
+    if not candidates:
+        raise HTTPException(status_code=404, detail=f"No SFX found for '{req.prompt}'.")
+
+    best_asset = candidates[0]
+    prepare_event_audio(
+        best_asset.file_path,
+        out_wav,
+        target_duration_sec=req.duration_sec,
+        target_db=-14.0,
+        trim_silence=True,
+    )
     return {
         "ok": True,
-        "asset_id": generated.stem,
-        "wav_path": str(generated),
+        "asset_id": best_asset.asset_id,
+        "wav_path": str(out_wav),
         "prompt": req.prompt,
         "duration_sec": req.duration_sec,
     }
