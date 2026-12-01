@@ -49,6 +49,17 @@
     }
   });
 
+  document.getElementById("openSfxBtn").addEventListener("click", () => {
+    cs.evalScript("openPluginSfxFolder()", (res) => {
+      try {
+        const data = JSON.parse(res);
+        setStatus(data.ok ? ("Opened SFX folder: " + data.sfxDir) : data.error);
+      } catch (e) {
+        setStatus("Open folder error: " + e.message);
+      }
+    });
+  });
+
   document.getElementById("runBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
     const vp = videoPathEl.value.trim();
@@ -58,6 +69,16 @@
     }
     setStatus("Running 4-stage BLIP + CLAP sound design...");
     eventsEl.innerHTML = "";
+    const pluginSfxDir = await new Promise((resolve) => {
+      cs.evalScript("getPluginStoragePath()", (res) => {
+        try {
+          const p = JSON.parse(res);
+          resolve(p.ok ? p.sfxDir : null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
     try {
       const r = await fetch(base + "/process-video", {
         method: "POST",
@@ -68,7 +89,8 @@
           use_freesound: true,
           use_vlm: useVlmEl.checked,
           use_clap: useClapEl.checked,
-          multi_layer: multiLayerEl.checked
+          multi_layer: multiLayerEl.checked,
+          reusable_sfx_dir: pluginSfxDir
         })
       });
       const manifest = await r.json();

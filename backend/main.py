@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,7 @@ def run_autofoley_pipeline(
     use_clap: bool = False,
     use_feedback_reranker: bool = True,
     use_generative_sfx: bool = False,
+    reusable_sfx_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run the full local-first AutoFoley MVP pipeline on a video file."""
     out_root = Path(out_dir)
@@ -54,6 +56,14 @@ def run_autofoley_pipeline(
     else:
         meta_json = ensure_starter_sfx_library(sfx_dir)
     sfx_index = SFXLibraryIndex(meta_json)
+
+    reusable_dir = Path(reusable_sfx_dir) if reusable_sfx_dir else (sfx_dir / "reusable_sfx")
+    reusable_dir.mkdir(parents=True, exist_ok=True)
+    reusable_index: SFXLibraryIndex | None = None
+    if any(reusable_dir.glob("*.wav")):
+        reusable_meta = reusable_dir / "_index.json"
+        index_custom_sfx_folder(reusable_dir, reusable_meta)
+        reusable_index = SFXLibraryIndex(reusable_meta)
 
     meta, samples = extract_frames(video_path, sample_fps=24.0, target_width=160)
     cues = analyze_visual_cues(samples)
@@ -134,6 +144,10 @@ def run_autofoley_pipeline(
             if not candidates:
                 active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
                 candidates = active_idx.search(ev.retrieval_query, category=ev.category, top_k=8)
+            if reusable_index is not None:
+                reused = reusable_index.search(ev.retrieval_query, category=ev.category, top_k=2)
+                seen_ids = {c.asset_id for c in candidates}
+                candidates = list(candidates) + [r for r in reused if r.asset_id not in seen_ids]
             if not candidates:
                 if use_generative_sfx:
                     dur = max(0.15, ev.end_time - ev.start_time)
@@ -204,6 +218,11 @@ def run_autofoley_pipeline(
                 "tags": asset.tags,
                 "match_score": round(float(best_score), 4),
             }
+            # Save a clean reusable copy into the local plugin SFX folder
+            safe_aid = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in asset.asset_id)[:48]
+            reusable_wav = reusable_dir / f"{ev.event_type}_{safe_aid}.wav"
+            if not reusable_wav.exists() and out_wav.exists():
+                shutil.copy2(out_wav, reusable_wav)
             manifest_events.append(record)
     finally:
         if clap_matcher is not None:
@@ -260,6 +279,7 @@ def run_autofoley_pipeline(
         },
         "preset": preset,
         "event_count": len(manifest_events),
+        "reusable_sfx_dir": str(reusable_dir),
         "track_stems": track_stems,
         "mixed_audio_wav": str(mixed_wav),
         "preview_video_mp4": str(preview_mp4),
@@ -281,6 +301,7 @@ class ProcessVideoRequest(BaseModel):
     use_vlm: bool = False
     multi_layer: bool = True
     use_clap: bool = False
+    reusable_sfx_dir: str | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -324,6 +345,7 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
         use_vlm=req.use_vlm,
         multi_layer=req.multi_layer,
         use_clap=req.use_clap,
+        reusable_sfx_dir=req.reusable_sfx_dir,
     )
 
 
