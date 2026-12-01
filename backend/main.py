@@ -252,9 +252,8 @@ def run_autofoley_pipeline(
                 "tags": asset.tags,
                 "match_score": round(float(best_score), 4),
             }
-            # Save a clean reusable copy into the local plugin SFX folder
-            safe_aid = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in asset.asset_id)[:48]
-            reusable_wav = reusable_dir / f"{ev.event_type}_{safe_aid}.wav"
+            # Save a clean keyword-named reusable copy into the local plugin SFX folder
+            reusable_wav = reusable_dir / f"{q_slug}_{aid_slug}.wav"
             if not reusable_wav.exists() and out_wav.exists():
                 shutil.copy2(out_wav, reusable_wav)
             manifest_events.append(record)
