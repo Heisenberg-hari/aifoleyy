@@ -163,6 +163,42 @@
     }
   });
 
+  document.getElementById("googleBtn").addEventListener("click", async () => {
+    if (auth) {
+      authStatus.textContent = "Opening Google Sign-In...";
+      try {
+        await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+        return;
+      } catch (_) {
+        // Premiere CEP embedded browser often blocks OAuth popups; fall back to system browser + web code
+      }
+    }
+    const url = "https://aifoleyy.web.app";
+    if (window.__adobe_cep__ && typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+      window.__adobe_cep__.openURLInDefaultBrowser(url);
+    } else {
+      window.open(url, "_blank");
+    }
+    document.getElementById("tokenBox").classList.remove("hidden");
+    authStatus.textContent = "Sign in with Google on aifoleyy.web.app, copy the Plugin Code, and paste it above.";
+  });
+
+  document.getElementById("applyTokenBtn").addEventListener("click", () => {
+    const raw = document.getElementById("webTokenInput").value.trim();
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(atob(raw));
+      if (parsed && parsed.uid) {
+        unlockUI(parsed.uid, parsed.email || "Google User");
+        authStatus.textContent = "";
+      } else {
+        authStatus.textContent = "Invalid plugin code.";
+      }
+    } catch (_) {
+      authStatus.textContent = "Invalid plugin code. Copy it from aifoleyy.web.app.";
+    }
+  });
+
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     localStorage.removeItem(USER_CACHE_KEY);
     currentUid = null;

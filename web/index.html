@@ -111,7 +111,8 @@
     <div id="memberView" class="hidden">
       <div class="pill">● Account Active</div>
       <p style="margin:0 0 10px; font-size:0.92rem;">Signed in as <b id="userEmail"></b></p>
-      <p class="sub" style="margin-bottom:16px;">Your AutoFoley AI Premiere Pro account is ready. Open Adobe Premiere Pro → <b>Window → Extensions → AutoFoley AI</b>.</p>
+      <p class="sub" style="margin-bottom:12px;">Your AutoFoley AI Premiere Pro account is ready. Open Adobe Premiere Pro → <b>Window → Extensions → AutoFoley AI</b>.</p>
+      <button id="copyCodeBtn">Copy Premiere Plugin Sign-In Code</button>
       <button id="logoutBtn" class="sec">Sign Out</button>
     </div>
 
@@ -147,7 +148,9 @@
     const memberView = document.getElementById("memberView");
     const userEmailEl = document.getElementById("userEmail");
 
+    let currentUserObj = null;
     onAuthStateChanged(auth, (user) => {
+      currentUserObj = user;
       if (user) {
         authView.classList.add("hidden");
         memberView.classList.remove("hidden");
@@ -157,6 +160,13 @@
         authView.classList.remove("hidden");
         memberView.classList.add("hidden");
       }
+    });
+
+    document.getElementById("copyCodeBtn").addEventListener("click", async () => {
+      if (!currentUserObj) return;
+      const code = btoa(JSON.stringify({ uid: currentUserObj.uid, email: currentUserObj.email || currentUserObj.displayName || "Member" }));
+      await navigator.clipboard.writeText(code);
+      msgEl.textContent = "Copied! Paste this code inside the Premiere Pro AutoFoley panel.";
     });
 
     document.getElementById("loginBtn").addEventListener("click", async () => {
