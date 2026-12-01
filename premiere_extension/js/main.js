@@ -137,7 +137,9 @@
       return false;
     }
     try {
-      await db.collection("users").doc(currentUid).collection(collectionName).add(record);
+      const writeOp = db.collection("users").doc(currentUid).collection(collectionName).add(record);
+      const timeoutOp = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000));
+      await Promise.race([writeOp, timeoutOp]);
       return true;
     } catch (_) {
       const q = readQueue();
@@ -427,7 +429,7 @@
         return;
       }
       stopProgress(100);
-      await syncRecordOrQueue("generated_sfx", { prompt: prompt, asset_id: data.asset_id });
+      syncRecordOrQueue("generated_sfx", { prompt: prompt, asset_id: data.asset_id }).catch(() => {});
       const wavArg = escapeJsStr(data.wav_path);
       cs.evalScript(`importAndPlaceSingleSfx('${wavArg}', 2)`, (impRes) => {
         try {
@@ -526,11 +528,11 @@
         return;
       }
       stopProgress(100);
-      await syncRecordOrQueue("renders", {
+      syncRecordOrQueue("renders", {
         clip_name: vp.split(/[\\/]/).pop() || "clip",
         preset: manifest.preset || presetEl.value,
         event_count: manifest.event_count
-      });
+      }).catch(() => {});
       setStatus("Generated " + manifest.event_count + " events. Placing on Premiere timeline...");
       renderEvents(base, vp, manifest);
 
