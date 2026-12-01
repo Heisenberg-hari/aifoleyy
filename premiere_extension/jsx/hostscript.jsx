@@ -21,14 +21,29 @@ function _findOrCreateBin(parentBin, binName) {
   return parentBin.createBin(binName);
 }
 
-// Return only tracks with no clips anywhere in the sequence. overwriteClip()
-// replaces timeline media, so generated audio must never target a busy track.
-function _getEmptyAudioTrackIndices(seq, count) {
+// Return tracks that are free during [rangeStartSec, rangeEndSec] (or empty anywhere if range omitted).
+function _getEmptyAudioTrackIndices(seq, count, rangeStartSec, rangeEndSec) {
   var indices = [];
   if (!seq || !seq.audioTracks) return indices;
+  var hasRange = (typeof rangeStartSec === "number" && typeof rangeEndSec === "number" && rangeEndSec > rangeStartSec);
   for (var i = 0; i < seq.audioTracks.numTracks && indices.length < count; i++) {
     var track = seq.audioTracks[i];
-    if (track && track.clips && track.clips.numItems === 0) indices.push(i);
+    if (!track || !track.clips) continue;
+    if (track.clips.numItems === 0) {
+      indices.push(i);
+      continue;
+    }
+    if (!hasRange) continue;
+    var busy = false;
+    for (var c = 0; c < track.clips.numItems; c++) {
+      var clip = track.clips[c];
+      if (!clip || !clip.start || !clip.end) continue;
+      if (clip.end.seconds > rangeStartSec + 0.02 && clip.start.seconds < rangeEndSec - 0.02) {
+        busy = true;
+        break;
+      }
+    }
+    if (!busy) indices.push(i);
   }
   return indices;
 }
@@ -173,7 +188,17 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
     var seq = app.project.activeSequence;
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
     var events = eventsJson ? eval("(" + eventsJson + ")") : [];
-    var emptyTracks = _getEmptyAudioTrackIndices(seq, 4);
+    var baseTime = new Time();
+    baseTime.ticks = String(startTicks || "0");
+    var baseSec = baseTime.seconds || 0;
+
+    var maxEndSec = baseSec + 1.0;
+    for (var ei0 = 0; ei0 < events.length; ei0++) {
+      var evEnd0 = baseSec + (Number(events[ei0].end) || (Number(events[ei0].start) || 0) + 1.0);
+      if (evEnd0 > maxEndSec) maxEndSec = evEnd0;
+    }
+
+    var emptyTracks = _getEmptyAudioTrackIndices(seq, 4, baseSec, maxEndSec);
     if (emptyTracks.length === 0 && seq && seq.audioTracks && seq.audioTracks.numTracks > 1) {
       for (var k = 1; k < seq.audioTracks.numTracks; k++) {
         emptyTracks.push(k);
@@ -182,10 +207,6 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
     if (!seq || !seq.audioTracks || emptyTracks.length === 0) {
       return '{"ok":false,"placedClips":0,"error":"No empty audio tracks available."}';
     }
-
-    var baseTime = new Time();
-    baseTime.ticks = String(startTicks || "0");
-    var baseSec = baseTime.seconds || 0;
 
     var trackMap = {
       "Audio 2 - Ambience": emptyTracks[0],
