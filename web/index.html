@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoFoley AI · Plugin &amp; Cloud Studio</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #111827;
+      --border: rgba(168, 85, 247, 0.28);
+      --accent: #a855f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 32px 20px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #111827 0%, #162033 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.9rem; }
+    .sub { color: var(--muted); margin: 0 0 18px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      color: #d8b4fe;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1.05rem; color: #e2e8f0; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .api-box {
+      background: var(--card);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    input {
+      flex: 1;
+      min-width: 240px;
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    button, a.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    a.btn.sec { background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.25); }
+    #status { margin-top: 12px; font-size: 0.88rem; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <h1>AutoFoley AI · Sound Design Studio &amp; Plugin Hub</h1>
+      <p class="sub">4-Stage Video-to-SFX Engine (Ambience → Elements → Actions → Transitions) built for NLE Plugins &amp; Cloud GPU.</p>
+      <div class="badges">
+        <span class="badge">BLIP-Large 4-Stage Vision</span>
+        <span class="badge">CLAP Audio-Text Reranking</span>
+        <span class="badge">Keep/Reject ML Feedback</span>
+        <span class="badge">5-Track Premiere XML</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>1. NLE Plugin Client</h3>
+        <p>Lightweight Premiere Pro / Resolve panel exports clip metadata and imports 5-track .wav stems + XML directly into your timeline.</p>
+      </div>
+      <div class="card">
+        <h3>2. GPU Inference API</h3>
+        <p>Headless FastAPI service (<code>backend.main:app</code>) ready for local RTX GPU or Cloud Run L4 GPU via <code>Dockerfile.gpu</code>.</p>
+      </div>
+      <div class="card">
+        <h3>3. Firebase Cloud Layer</h3>
+        <p>Connected to Firebase project <code>aifoleyy</code> for Hosting, Auth, Storage, and per-user ML preference sync.</p>
+      </div>
+    </div>
+
+    <div class="api-box">
+      <strong>Test GPU Backend Connection</strong>
+      <div class="row">
+        <input id="apiUrl" type="text" value="http://localhost:8000" placeholder="https://autofoley-gpu-xxxx.run.app" />
+        <button id="checkBtn">Check /health</button>
+        <a class="btn sec" href="https://github.com/Heisenberg-hari/aifoleyy" target="_blank" rel="noreferrer">GitHub Repo</a>
+      </div>
+      <div id="status">Firebase initialized for project: <code>aifoleyy</code></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDGWPH48z9J7xAu4_CMWagrtccDf192XJQ",
+      authDomain: "aifoleyy.firebaseapp.com",
+      projectId: "aifoleyy",
+      storageBucket: "aifoleyy.firebasestorage.app",
+      messagingSenderId: "241649976420",
+      appId: "1:241649976420:web:077d7b05297ba88ce30b71",
+      measurementId: "G-VYHZ5LV1DK"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    getAnalytics(app);
+
+    const statusEl = document.getElementById("status");
+    document.getElementById("checkBtn").addEventListener("click", async () => {
+      const base = document.getElementById("apiUrl").value.replace(/\/$/, "");
+      statusEl.textContent = "Checking " + base + "/health ...";
+      try {
+        const res = await fetch(base + "/health");
+        const data = await res.json();
+        statusEl.textContent = "Backend online: " + JSON.stringify(data);
+      } catch (err) {
+        statusEl.textContent = "Could not reach backend (" + err.message + "). Start FastAPI locally or deploy Dockerfile.gpu to Cloud Run.";
+      }
+    });
+  </script>
+</body>
+</html>
