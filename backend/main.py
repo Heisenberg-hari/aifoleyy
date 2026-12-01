@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -44,8 +44,14 @@ def run_autofoley_pipeline(
     reusable_sfx_dir: str | Path | None = None,
     clip_in_sec: float | None = None,
     clip_out_sec: float | None = None,
+    progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run the full local-first AutoFoley MVP pipeline on a video file."""
+    def _report(pct: int, step: str) -> None:
+        if progress_cb is not None:
+            progress_cb(pct, step)
+
+    _report(5, "Indexing local SFX library...")
     out_root = Path(out_dir)
     audio_dir = out_root / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -67,6 +73,7 @@ def run_autofoley_pipeline(
         index_custom_sfx_folder(reusable_dir, reusable_meta)
         reusable_index = SFXLibraryIndex(reusable_meta)
 
+    _report(15, "Extracting frames & analyzing motion...")
     meta, samples = extract_frames(
         video_path, sample_fps=24.0, target_width=160, in_sec=clip_in_sec, out_sec=clip_out_sec
     )
@@ -76,6 +83,7 @@ def run_autofoley_pipeline(
     ambience_caption = ""
     shot_contexts: list[tuple[float, float, str]] = []
     if use_vlm and samples:
+        _report(30, "Running BLIP scene & action analysis...")
         _, vlm_samples = extract_frames(
             video_path, sample_fps=2.0, target_width=480, in_sec=clip_in_sec, out_sec=clip_out_sec
         )
@@ -110,6 +118,7 @@ def run_autofoley_pipeline(
         finally:
             cap_model.unload()
 
+    _report(50, "Planning 4-stage sound events...")
     events = plan_sound_events(
         cues,
         duration_sec=meta.duration_sec,
@@ -129,6 +138,7 @@ def run_autofoley_pipeline(
     cinematic_index = SFXLibraryIndex(custom_meta) if custom_meta.exists() else sfx_index
     cinematic_types = {"riser", "sub_boom", "transition_whoosh", "action_impact"}
 
+    _report(65, "Matching SFX with CLAP & ML reranker...")
     reranker = FeedbackReranker(sfx_dir / "feedback") if use_feedback_reranker else None
     clap_matcher = ClapSFXMatcher(cache_path=sfx_dir / "metadata" / "clap_audio_cache.npz") if use_clap else None
 
@@ -266,6 +276,7 @@ def run_autofoley_pipeline(
             sfx_gen.unload()
         manifest_events = [m for m in manifest_events if m]
 
+    _report(88, "Mixing 5-track stems & Premiere timeline...")
     track_stems = export_track_stems(manifest_events, meta.duration_sec, out_root / "tracks")
     mixed_wav = mix_sfx_timeline(manifest_events, meta.duration_sec, out_root / "mixed_sfx.wav")
     preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
@@ -295,6 +306,7 @@ def run_autofoley_pipeline(
     manifest_path = out_root / "event_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     manifest["manifest_path"] = str(manifest_path)
+    _report(100, "Completed.")
     return manifest
 
 
@@ -310,6 +322,10 @@ class ProcessVideoRequest(BaseModel):
     reusable_sfx_dir: str | None = None
     clip_in_sec: float | None = None
     clip_out_sec: float | None = None
+    job_id: str | None = None
+
+
+_JOB_PROGRESS: dict[str, dict[str, Any]] = {}
 
 
 class FeedbackRequest(BaseModel):
@@ -354,11 +370,21 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/progress/{job_id}")
+def get_progress(job_id: str) -> dict[str, Any]:
+    return _JOB_PROGRESS.get(job_id, {"percent": 0, "step": "Queued..."})
+
+
 @app.post("/process-video")
 def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
     vp = Path(req.video_path)
     if not vp.exists():
         raise HTTPException(status_code=404, detail=f"Video not found: {vp}")
+
+    def _on_progress(pct: int, step: str) -> None:
+        if req.job_id:
+            _JOB_PROGRESS[req.job_id] = {"percent": pct, "step": step}
+
     try:
         return run_autofoley_pipeline(
             vp,
@@ -372,8 +398,11 @@ def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
             reusable_sfx_dir=req.reusable_sfx_dir,
             clip_in_sec=req.clip_in_sec,
             clip_out_sec=req.clip_out_sec,
+            progress_cb=_on_progress,
         )
     except Exception as exc:
+        if req.job_id:
+            _JOB_PROGRESS[req.job_id] = {"percent": 0, "step": f"Error: {exc}"}
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 

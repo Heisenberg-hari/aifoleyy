@@ -38,6 +38,68 @@
   const multiLayerEl = document.getElementById("multiLayer");
   const statusEl = document.getElementById("status");
   const eventsEl = document.getElementById("events");
+  const progressWrap = document.getElementById("progressWrap");
+  const progressFill = document.getElementById("progressFill");
+  const progPctEl = document.getElementById("progPct");
+  const progTimeEl = document.getElementById("progTime");
+
+  let _progTimer = null;
+  function _fmtSec(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return mm + ":" + ss;
+  }
+
+  function startProgress(base, jobId) {
+    stopProgress();
+    const t0 = Date.now();
+    let pct = 5;
+    progressWrap.classList.remove("hidden");
+    progressFill.style.width = "5%";
+    progPctEl.textContent = "5%";
+    progTimeEl.textContent = "00:00 elapsed";
+
+    _progTimer = setInterval(async () => {
+      const elapsed = (Date.now() - t0) / 1000;
+      if (jobId) {
+        try {
+          const r = await fetch(base + "/progress/" + encodeURIComponent(jobId));
+          if (r.ok) {
+            const p = await r.json();
+            if (typeof p.percent === "number" && p.percent > pct) {
+              pct = p.percent;
+            }
+            if (p.step) setStatus(p.step);
+          }
+        } catch (_) {}
+      } else if (pct < 90) {
+        pct = Math.min(90, pct + 4);
+      }
+      progressFill.style.width = pct + "%";
+      progPctEl.textContent = pct + "%";
+      if (pct >= 10 && pct < 100) {
+        const eta = (elapsed * (100 - pct)) / pct;
+        progTimeEl.textContent = _fmtSec(elapsed) + " elapsed · ~" + _fmtSec(eta) + " left";
+      } else {
+        progTimeEl.textContent = _fmtSec(elapsed) + " elapsed";
+      }
+    }, 500);
+  }
+
+  function stopProgress(donePct) {
+    if (_progTimer) {
+      clearInterval(_progTimer);
+      _progTimer = null;
+    }
+    if (donePct === 100) {
+      progressFill.style.width = "100%";
+      progPctEl.textContent = "100%";
+      setTimeout(() => progressWrap.classList.add("hidden"), 1500);
+    } else {
+      progressWrap.classList.add("hidden");
+    }
+  }
 
   function setStatus(msg) {
     statusEl.textContent = msg;
@@ -351,6 +413,7 @@
         }
       });
     });
+    startProgress(base, null);
     try {
       const r = await fetch(base + "/generate-sfx", {
         method: "POST",
@@ -359,9 +422,11 @@
       });
       const data = await safeJson(r);
       if (!r.ok) {
+        stopProgress(0);
         setStatus("Generate error: " + (data.detail || r.statusText));
         return;
       }
+      stopProgress(100);
       await syncRecordOrQueue("generated_sfx", { prompt: prompt, asset_id: data.asset_id });
       const wavArg = escapeJsStr(data.wav_path);
       cs.evalScript(`importAndPlaceSingleSfx('${wavArg}', 2)`, (impRes) => {
@@ -373,6 +438,7 @@
         }
       });
     } catch (e) {
+      stopProgress(0);
       setStatus("Generate failed: " + e.message);
     }
   });
@@ -428,6 +494,8 @@
         }
       });
     });
+    const jobId = "job_" + Date.now();
+    startProgress(base, jobId);
     try {
       const r = await fetch(base + "/process-video", {
         method: "POST",
@@ -441,14 +509,17 @@
           multi_layer: multiLayerEl.checked,
           reusable_sfx_dir: pluginSfxDir,
           clip_in_sec: clipInSec,
-          clip_out_sec: clipOutSec
+          clip_out_sec: clipOutSec,
+          job_id: jobId
         })
       });
       const manifest = await safeJson(r);
       if (!r.ok) {
+        stopProgress(0);
         setStatus("Error: " + (manifest.detail || r.statusText));
         return;
       }
+      stopProgress(100);
       await syncRecordOrQueue("renders", {
         clip_name: vp.split(/[\\/]/).pop() || "clip",
         preset: manifest.preset || presetEl.value,
@@ -473,6 +544,7 @@
         }
       });
     } catch (e) {
+      stopProgress(0);
       setStatus("Request failed: " + e.message);
     }
   });
