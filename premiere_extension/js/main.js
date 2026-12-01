@@ -176,12 +176,27 @@
     const base = apiUrlEl.value.replace(/\/$/, "");
     const sid = "af_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
     const url = "https://aifoleyy.web.app/?plugin_session=" + encodeURIComponent(sid) + "&api=" + encodeURIComponent(base);
-    if (window.__adobe_cep__ && typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
-      window.__adobe_cep__.openURLInDefaultBrowser(url);
-    } else {
+    let opened = false;
+    try {
+      if (window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === "function") {
+        window.cep.util.openURLInDefaultBrowser(url);
+        opened = true;
+      } else if (window.__adobe_cep__ && typeof window.__adobe_cep__.openURLInDefaultBrowser === "function") {
+        window.__adobe_cep__.openURLInDefaultBrowser(url);
+        opened = true;
+      }
+    } catch (_) {}
+    if (!opened && typeof window.require === "function") {
+      try {
+        const cp = window.require("child_process");
+        cp.exec('cmd /c start "" "' + url + '"');
+        opened = true;
+      } catch (_) {}
+    }
+    if (!opened) {
       window.open(url, "_blank");
     }
-    authStatus.textContent = "Complete Google Sign-In in your browser — unlocking automatically...";
+    authStatus.innerHTML = 'Complete Google Sign-In in your browser (<a href="' + url + '" target="_blank" style="color:#5aa9ff;">open link</a>) — unlocking automatically...';
 
     let tries = 0;
     const timer = setInterval(async () => {
