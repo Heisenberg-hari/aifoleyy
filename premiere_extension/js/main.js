@@ -17,26 +17,6 @@
     return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   }
 
-  document.getElementById("detectBtn").addEventListener("click", () => {
-    cs.evalScript("getActiveSequenceInfo()", (res) => {
-      try {
-        const data = JSON.parse(res);
-        if (!data.ok) {
-          setStatus(data.error || "Could not detect sequence.");
-          return;
-        }
-        if (data.mediaPath) {
-          videoPathEl.value = data.mediaPath;
-          setStatus("Detected clip from sequence: " + data.sequenceName);
-        } else {
-          setStatus("Sequence '" + data.sequenceName + "' open, please paste clip path.");
-        }
-      } catch (e) {
-        setStatus("Detect error: " + e.message);
-      }
-    });
-  });
-
   document.getElementById("healthBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
     setStatus("Checking " + base + "/health ...");
@@ -51,12 +31,26 @@
 
   document.getElementById("runBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
-    const vp = videoPathEl.value.trim();
+    let vp = videoPathEl.value.trim();
     if (!vp) {
-      setStatus("Enter a video clip path or click Detect Active Clip.");
+      setStatus("Detecting active sequence clip...");
+      vp = await new Promise((resolve) => {
+        cs.evalScript("getActiveSequenceInfo()", (res) => {
+          try {
+            const data = JSON.parse(res);
+            resolve(data.ok && data.mediaPath ? data.mediaPath : "");
+          } catch (_) {
+            resolve("");
+          }
+        });
+      });
+    }
+    if (!vp) {
+      setStatus("No active video clip detected on V1. Open a sequence or set Clip Path under Connection.");
       return;
     }
-    setStatus("Running 4-stage BLIP + CLAP sound design...");
+    videoPathEl.value = vp;
+    setStatus("Analyzing scenes and placing 5-track SFX automatically...");
     eventsEl.innerHTML = "";
     const pluginSfxDir = await new Promise((resolve) => {
       cs.evalScript("getPluginStoragePath()", (res) => {
@@ -96,9 +90,9 @@
         try {
           const imp = JSON.parse(impRes);
           if (imp.ok) {
-            setStatus("Imported " + imp.importedCount + " files into bin '" + imp.bin + "'!");
+            setStatus("Auto-placed " + imp.placedTracks + " SFX tracks onto your timeline!");
           } else {
-            setStatus("Generated " + manifest.event_count + " events (Premiere import note: " + imp.error + ")");
+            setStatus("Generated " + manifest.event_count + " events (Premiere note: " + imp.error + ")");
           }
         } catch (_) {
           setStatus("Generated " + manifest.event_count + " events.");

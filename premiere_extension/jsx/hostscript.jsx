@@ -54,24 +54,39 @@ function getPluginStoragePath() {
 
 function importAutoFoleyOutputs(xmlPath, stemsJson) {
   try {
+    var seq = app.project.activeSequence;
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
-    var filesToImport = [];
-    if (xmlPath) {
-      filesToImport.push(xmlPath);
-    }
+    var importedItems = [];
     if (stemsJson) {
       var stems = JSON.parse(stemsJson);
-      for (var k in stems) {
-        if (stems.hasOwnProperty(k) && stems[k]) {
-          filesToImport.push(stems[k]);
+      var trackOrder = [
+        "Audio 1 - Music",
+        "Audio 2 - Ambience",
+        "Audio 3 - Foley",
+        "Audio 4 - Hero SFX",
+        "Audio 5 - Transitions & Weight"
+      ];
+      for (var t = 0; t < trackOrder.length; t++) {
+        var key = trackOrder[t];
+        if (!stems.hasOwnProperty(key) || !stems[key]) continue;
+        var before = targetBin.children.numItems;
+        app.project.importFiles([stems[key]], true, targetBin, false);
+        var after = targetBin.children.numItems;
+        if (after > before && seq && seq.audioTracks && t < seq.audioTracks.numTracks) {
+          var projItem = targetBin.children[after - 1];
+          seq.audioTracks[t].overwriteClip(projItem, 0);
+          importedItems.push(key);
         }
       }
     }
-    if (filesToImport.length === 0) {
-      return JSON.stringify({ ok: false, error: "No output files provided to import." });
+    if (xmlPath) {
+      app.project.importFiles([xmlPath], true, targetBin, false);
     }
-    var ok = app.project.importFiles(filesToImport, true, targetBin, false);
-    return JSON.stringify({ ok: Boolean(ok), importedCount: filesToImport.length, bin: "AutoFoley SFX" });
+    return JSON.stringify({
+      ok: true,
+      placedTracks: importedItems.length,
+      bin: "AutoFoley SFX"
+    });
   } catch (e) {
     return JSON.stringify({ ok: false, error: String(e) });
   }

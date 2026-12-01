@@ -44,19 +44,7 @@
 </head>
 <body>
   <h2>🎬 AutoFoley AI</h2>
-  <div class="sub">4-Stage Sound Design · 5-Track Premiere Import</div>
-
-  <label>Backend API URL</label>
-  <div class="row">
-    <input id="apiUrl" type="text" value="http://localhost:8000" />
-    <button id="healthBtn" class="sec">Ping</button>
-  </div>
-
-  <label>Video Clip Path</label>
-  <input id="videoPath" type="text" placeholder="C:\path\to\clip.mp4" />
-  <div class="row">
-    <button id="detectBtn" class="sec" style="flex:1;">Detect Active Clip</button>
-  </div>
+  <div class="sub">1-Click Automatic Sound Design for Premiere Pro</div>
 
   <label>Sound Design Preset</label>
   <select id="preset">
@@ -68,14 +56,25 @@
   </select>
 
   <div class="checks">
-    <label><input id="useVlm" type="checkbox" checked /> BLIP-Large 4-Stage Vision</label>
-    <label><input id="useClap" type="checkbox" checked /> CLAP Audio-Text Reranker</label>
+    <label><input id="useVlm" type="checkbox" checked /> Scene-Aware AI Vision</label>
+    <label><input id="useClap" type="checkbox" checked /> Smart Audio-Text Matching</label>
     <label><input id="multiLayer" type="checkbox" checked /> Multi-Layer Cut Transitions</label>
   </div>
 
-  <button id="runBtn" class="full">⚡ Generate &amp; Import 5-Track SFX</button>
-  <div id="status">Ready.</div>
+  <button id="runBtn" class="full">⚡ Auto-Generate &amp; Place SFX on Timeline</button>
+  <div id="status">Ready. Open a sequence and click Auto-Generate.</div>
   <div id="events"></div>
+
+  <details style="margin-top:12px; color:#94a3b8; font-size:11px;">
+    <summary style="cursor:pointer;">Connection / Manual Override</summary>
+    <label>Backend API URL</label>
+    <div class="row">
+      <input id="apiUrl" type="text" value="http://localhost:8000" />
+      <button id="healthBtn" class="sec">Ping</button>
+    </div>
+    <label>Clip Path (auto-detected if empty)</label>
+    <input id="videoPath" type="text" placeholder="Auto-detected from active sequence" />
+  </details>
 
   <script src="./js/CSInterface.js"></script>
   <script src="./js/main.js"></script>
