@@ -309,7 +309,7 @@ def plan_sound_events(
         cap = cue_captions[cue_i] if (cue_captions and cue_i < len(cue_captions)) else ""
         scaled_int = round(min(1.0, cue.intensity), 3)
 
-        riser_pre = 0.5 if is_fast else 1.0
+        riser_pre = 0.35 if is_fast else 1.0
         if do_stack and cue.timestamp_sec >= riser_pre:
             events.append(
                 SoundEvent(
@@ -335,7 +335,7 @@ def plan_sound_events(
             idx += 1
 
         onset = max(0.0, round(cue.timestamp_sec - cfg["whoosh_pre_roll"], 4))
-        whoosh_end = min(duration_sec, round(cue.timestamp_sec + 0.35, 4)) if is_fast else min(duration_sec, cue.end_sec)
+        whoosh_end = min(duration_sec, round(cue.timestamp_sec + 0.22, 4)) if is_fast else min(duration_sec, cue.end_sec)
         whoosh_q = "soft slow whoosh" if soft_only else ("short whoosh swipe" if is_fast else "cinematic transition whoosh sweep")
         events.append(
             SoundEvent(
@@ -360,8 +360,8 @@ def plan_sound_events(
         )
         idx += 1
 
-        if do_stack and cue.timestamp_sec + 0.3 <= duration_sec:
-            boom_dur = 0.6 if is_fast else 1.1
+        if do_stack and cue.timestamp_sec + 0.2 <= duration_sec:
+            boom_dur = 0.40 if is_fast else 1.1
             events.append(
                 SoundEvent(
                     event_id=f"event_{idx:04d}",

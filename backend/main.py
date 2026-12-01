@@ -80,7 +80,10 @@ def run_autofoley_pipeline(
     meta, samples = extract_frames(
         video_path, sample_fps=24.0, target_width=160, in_sec=clip_in_sec, out_sec=clip_out_sec
     )
-    cues = analyze_visual_cues(samples)
+    if preset == "fast_paced":
+        cues = analyze_visual_cues(samples, cut_threshold=0.32, motion_z_threshold=1.10, min_gap_sec=0.18)
+    else:
+        cues = analyze_visual_cues(samples)
 
     cue_captions: list[str] | None = None
     ambience_caption = ""
