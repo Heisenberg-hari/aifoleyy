@@ -1,7 +1,15 @@
 /**
  * AutoFoley AI — Premiere Pro ExtendScript Host
- * Detects active sequence/clip paths and imports 5-track XML + WAV stems.
+ * Detects active sequence/clip paths and places 5-track WAV stems aligned to the clip.
  */
+
+function _esc(s) {
+  return String(s || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, "")
+    .replace(/\n/g, " ");
+}
 
 function _findOrCreateBin(parentBin, binName) {
   for (var i = 0; i < parentBin.children.numItems; i++) {
@@ -13,30 +21,60 @@ function _findOrCreateBin(parentBin, binName) {
   return parentBin.createBin(binName);
 }
 
+function _findClipMedia(seq) {
+  var posSec = -1;
+  try {
+    posSec = seq.getPlayerPosition().seconds;
+  } catch (_) {}
+
+  var fallback = null;
+  for (var t = 0; t < seq.videoTracks.numTracks; t++) {
+    var track = seq.videoTracks[t];
+    if (!track.clips || track.clips.numItems === 0) continue;
+    for (var c = 0; c < track.clips.numItems; c++) {
+      var clip = track.clips[c];
+      if (!clip || !clip.projectItem) continue;
+      var mp = "";
+      try {
+        mp = clip.projectItem.getMediaPath() || "";
+      } catch (_) {}
+      if (!mp) continue;
+
+      var info = {
+        mediaPath: mp,
+        startTicks: clip.start ? clip.start.ticks : "0"
+      };
+      try {
+        if (clip.isSelected && clip.isSelected()) {
+          return info;
+        }
+      } catch (_) {}
+      if (posSec >= 0 && clip.start && clip.end) {
+        if (posSec >= clip.start.seconds && posSec <= clip.end.seconds) {
+          return info;
+        }
+      }
+      if (!fallback) {
+        fallback = info;
+      }
+    }
+  }
+  return fallback;
+}
+
 function getActiveSequenceInfo() {
   try {
     var seq = app.project.activeSequence;
     if (!seq) {
-      return JSON.stringify({ ok: false, error: "No active sequence open in Premiere Pro." });
+      return '{"ok":false,"error":"No active sequence open in Premiere Pro."}';
     }
-    var mediaPath = "";
-    if (seq.videoTracks && seq.videoTracks.numTracks > 0) {
-      var vTrack = seq.videoTracks[0];
-      if (vTrack.clips && vTrack.clips.numTracks === undefined && vTrack.clips.numItems > 0) {
-        var firstClip = vTrack.clips[0];
-        if (firstClip && firstClip.projectItem) {
-          mediaPath = firstClip.projectItem.getMediaPath();
-        }
-      }
+    var found = _findClipMedia(seq);
+    if (!found) {
+      return '{"ok":false,"error":"No video clip with a media file found in sequence ' + _esc(seq.name) + '."}';
     }
-    return JSON.stringify({
-      ok: true,
-      sequenceName: seq.name,
-      projectPath: app.project.path || "",
-      mediaPath: mediaPath || ""
-    });
+    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '"}';
   } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
+    return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
 }
 
@@ -46,9 +84,9 @@ function getPluginStoragePath() {
     if (!base.exists) {
       base.create();
     }
-    return JSON.stringify({ ok: true, sfxDir: base.fsName });
+    return '{"ok":true,"sfxDir":"' + _esc(base.fsName) + '"}';
   } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
+    return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
 }
 
@@ -67,48 +105,43 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
       seq.audioTracks[idx].overwriteClip(projItem, pos);
       placed = true;
     }
-    return JSON.stringify({ ok: true, placed: placed });
+    return '{"ok":true,"placed":' + (placed ? "true" : "false") + '}';
   } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
+    return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
 }
 
-function importAutoFoleyOutputs(xmlPath, stemsJson) {
+function importAutoFoleyOutputs(xmlPath, stemsJson, startTicks) {
   try {
     var seq = app.project.activeSequence;
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
-    var importedItems = [];
-    if (stemsJson) {
-      var stems = JSON.parse(stemsJson);
-      var trackOrder = [
-        "Audio 1 - Music",
-        "Audio 2 - Ambience",
-        "Audio 3 - Foley",
-        "Audio 4 - Hero SFX",
-        "Audio 5 - Transitions & Weight"
-      ];
-      for (var t = 0; t < trackOrder.length; t++) {
-        var key = trackOrder[t];
-        if (!stems.hasOwnProperty(key) || !stems[key]) continue;
-        var before = targetBin.children.numItems;
-        app.project.importFiles([stems[key]], true, targetBin, false);
-        var after = targetBin.children.numItems;
-        if (after > before && seq && seq.audioTracks && t < seq.audioTracks.numTracks) {
-          var projItem = targetBin.children[after - 1];
-          seq.audioTracks[t].overwriteClip(projItem, 0);
-          importedItems.push(key);
-        }
+    var stems = stemsJson ? eval("(" + stemsJson + ")") : {};
+    var trackOrder = [
+      "Audio 1 - Music",
+      "Audio 2 - Ambience",
+      "Audio 3 - Foley",
+      "Audio 4 - Hero SFX",
+      "Audio 5 - Transitions & Weight"
+    ];
+    var placedCount = 0;
+    var placeAt = startTicks || "0";
+    for (var t = 0; t < trackOrder.length; t++) {
+      var key = trackOrder[t];
+      if (!stems.hasOwnProperty(key) || !stems[key]) continue;
+      var before = targetBin.children.numItems;
+      app.project.importFiles([stems[key]], true, targetBin, false);
+      var after = targetBin.children.numItems;
+      if (after > before && seq && seq.audioTracks && t < seq.audioTracks.numTracks) {
+        var projItem = targetBin.children[after - 1];
+        seq.audioTracks[t].overwriteClip(projItem, placeAt);
+        placedCount++;
       }
     }
     if (xmlPath) {
       app.project.importFiles([xmlPath], true, targetBin, false);
     }
-    return JSON.stringify({
-      ok: true,
-      placedTracks: importedItems.length,
-      bin: "AutoFoley SFX"
-    });
+    return '{"ok":true,"placedTracks":' + placedCount + ',"bin":"AutoFoley SFX"}';
   } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
+    return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
 }

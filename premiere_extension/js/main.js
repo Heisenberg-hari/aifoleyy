@@ -266,21 +266,29 @@
   document.getElementById("runBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
     let vp = videoPathEl.value.trim();
+    let clipStartTicks = "0";
+    let detectErr = "";
     if (!vp) {
       setStatus("Detecting active sequence clip...");
-      vp = await new Promise((resolve) => {
+      const detected = await new Promise((resolve) => {
         cs.evalScript("getActiveSequenceInfo()", (res) => {
           try {
             const data = JSON.parse(res);
-            resolve(data.ok && data.mediaPath ? data.mediaPath : "");
+            resolve(data);
           } catch (_) {
-            resolve("");
+            resolve({ ok: false, error: "CEP evalScript error: " + res });
           }
         });
       });
+      if (detected && detected.ok && detected.mediaPath) {
+        vp = detected.mediaPath;
+        clipStartTicks = detected.startTicks || "0";
+      } else {
+        detectErr = (detected && detected.error) || "No active clip detected.";
+      }
     }
     if (!vp) {
-      setStatus("No active video clip detected on V1. Open a sequence or set Clip Path under Connection.");
+      setStatus(detectErr + " (Or set Clip Path under Connection.)");
       return;
     }
     videoPathEl.value = vp;
@@ -325,7 +333,8 @@
 
       const xmlArg = escapeJsStr(manifest.premiere_xml || "");
       const stemsArg = escapeJsStr(JSON.stringify(manifest.track_stems || {}));
-      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${stemsArg}')`, (impRes) => {
+      const ticksArg = escapeJsStr(clipStartTicks);
+      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${stemsArg}', '${ticksArg}')`, (impRes) => {
         try {
           const imp = JSON.parse(impRes);
           if (imp.ok) {
