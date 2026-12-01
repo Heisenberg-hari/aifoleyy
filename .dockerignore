@@ -1,0 +1,15 @@
+.venv/
+.git/
+.env
+__pycache__/
+.pytest_cache/
+data/input/
+data/manifests/
+sfx_library/freesound_cache/
+sfx_library/generated_sfx/
+sfx_library/feedback/
+sfx_library/metadata/*.npz
+sfx_library/metadata/custom_index.json
+*.mp4
+*.wav
+*.mp3

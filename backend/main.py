@@ -1,0 +1,293 @@
+"""AutoFoley AI — Standalone MVP pipeline & FastAPI service."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from backend.audio import AudioLDMSFXGenerator, export_track_stems, mix_sfx_timeline, mux_audio_onto_video, prepare_event_audio
+from backend.ingestion import extract_frames
+from backend.planner import plan_sound_events
+from backend.retrieval import (
+    ClapSFXMatcher,
+    FeedbackReranker,
+    SFXLibraryIndex,
+    ensure_starter_sfx_library,
+    index_custom_sfx_folder,
+    load_freesound_key,
+    search_freesound_cc0,
+)
+from backend.timeline import export_premiere_xml
+from backend.vision import KeyframeCaptioner, analyze_visual_cues
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run_autofoley_pipeline(
+    video_path: str | Path,
+    out_dir: str | Path,
+    preset: str = "balanced",
+    sfx_root: str | Path | None = None,
+    use_freesound: bool = False,
+    custom_sfx_dir: str | Path | None = None,
+    use_vlm: bool = False,
+    multi_layer: bool = True,
+    use_clap: bool = False,
+    use_feedback_reranker: bool = True,
+    use_generative_sfx: bool = False,
+) -> dict[str, Any]:
+    """Run the full local-first AutoFoley MVP pipeline on a video file."""
+    out_root = Path(out_dir)
+    audio_dir = out_root / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+
+    sfx_dir = Path(sfx_root) if sfx_root else (ROOT / "sfx_library")
+    if custom_sfx_dir and Path(custom_sfx_dir).exists():
+        meta_json = sfx_dir / "metadata" / "custom_index.json"
+        if not meta_json.exists():
+            index_custom_sfx_folder(custom_sfx_dir, meta_json)
+    else:
+        meta_json = ensure_starter_sfx_library(sfx_dir)
+    sfx_index = SFXLibraryIndex(meta_json)
+
+    meta, samples = extract_frames(video_path, sample_fps=24.0, target_width=160)
+    cues = analyze_visual_cues(samples)
+
+    cue_captions: list[str] | None = None
+    ambience_caption = ""
+    shot_contexts: list[tuple[float, float, str]] = []
+    if use_vlm and samples:
+        _, vlm_samples = extract_frames(video_path, sample_fps=2.0, target_width=480)
+        cap_pool = vlm_samples if vlm_samples else samples
+        # Build shot intervals from scene_cut timestamps
+        cut_times = sorted(
+            {round(c.timestamp_sec, 4) for c in cues if c.cue_type == "scene_cut" and 0.3 < c.timestamp_sec < meta.duration_sec - 0.3}
+        )
+        bounds = [0.0] + cut_times + [round(meta.duration_sec, 4)]
+        shot_mid_frames = []
+        shot_ranges: list[tuple[float, float]] = []
+        for bi in range(len(bounds) - 1):
+            s0, s1 = bounds[bi], bounds[bi + 1]
+            if s1 - s0 < 0.8:
+                continue
+            mid_t = 0.5 * (s0 + s1)
+            nearest_mid = min(cap_pool, key=lambda s: abs(s.timestamp_sec - mid_t))
+            shot_mid_frames.append(nearest_mid.rgb)
+            shot_ranges.append((s0, s1))
+
+        key_frames = []
+        for cue in cues:
+            nearest = min(cap_pool, key=lambda s: abs(s.timestamp_sec - cue.timestamp_sec))
+            key_frames.append(nearest.rgb)
+        mid_frame = cap_pool[len(cap_pool) // 2].rgb
+        cap_model = KeyframeCaptioner()
+        try:
+            cue_captions = cap_model.caption_keyframes(key_frames)
+            shot_analyses = [cap_model.analyze_scene_stages(f) for f in shot_mid_frames]
+            shot_contexts = [(r[0], r[1], a) for r, a in zip(shot_ranges, shot_analyses)]
+            ambience_caption = cap_model.caption_frame(mid_frame)
+        finally:
+            cap_model.unload()
+
+    events = plan_sound_events(
+        cues,
+        duration_sec=meta.duration_sec,
+        preset=preset,
+        cue_captions=cue_captions,
+        ambience_caption=ambience_caption,
+        multi_layer=multi_layer,
+        shot_contexts=shot_contexts,
+    )
+
+    fs_key = load_freesound_key() if use_freesound else None
+    fs_cache = sfx_dir / "freesound_cache"
+    fs_query_cache: dict[str, list] = {}
+
+    # Prefer curated local studio pack (KAVANGUN SFX if indexed, else wyzowl) for risers/booms/whooshes
+    custom_meta = sfx_dir / "metadata" / "custom_index.json"
+    cinematic_index = SFXLibraryIndex(custom_meta) if custom_meta.exists() else sfx_index
+    cinematic_types = {"riser", "sub_boom", "transition_whoosh", "action_impact"}
+
+    reranker = FeedbackReranker(sfx_dir / "feedback") if use_feedback_reranker else None
+    clap_matcher = ClapSFXMatcher(cache_path=sfx_dir / "metadata" / "clap_audio_cache.npz") if use_clap else None
+
+    manifest_events: list[dict[str, Any]] = []
+    asset_use_counts: dict[str, int] = {}
+    fallback_gen_events: list[tuple[int, Any, float]] = []
+    try:
+        for ev in events:
+            candidates = []
+            if fs_key and ev.event_type not in cinematic_types:
+                if ev.retrieval_query not in fs_query_cache:
+                    try:
+                        fs_query_cache[ev.retrieval_query] = search_freesound_cc0(
+                            ev.retrieval_query, cache_dir=fs_cache, api_key=fs_key, limit=6
+                        )
+                    except Exception:
+                        fs_query_cache[ev.retrieval_query] = []
+                candidates = fs_query_cache[ev.retrieval_query]
+            if not candidates:
+                active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
+                candidates = active_idx.search(ev.retrieval_query, category=ev.category, top_k=8)
+            if not candidates:
+                if use_generative_sfx:
+                    dur = max(0.15, ev.end_time - ev.start_time)
+                    fallback_gen_events.append((len(manifest_events), ev, dur))
+                    manifest_events.append({})
+                continue
+
+            semantic_query = f"{ev.retrieval_query} {ev.visual_caption}".strip() if ev.visual_caption else ev.retrieval_query
+            clap_scores = clap_matcher.score_candidates(semantic_query, candidates) if clap_matcher else [0.0] * len(candidates)
+
+            best_idx = 0
+            best_score = -1e9
+            for ci, cand in enumerate(candidates):
+                fb_score = (
+                    reranker.score_asset(
+                        event_type=ev.event_type,
+                        visual_caption=ev.visual_caption,
+                        retrieval_query=ev.retrieval_query,
+                        asset_id=cand.asset_id,
+                        asset_tags=cand.tags,
+                    )
+                    if reranker
+                    else 0.0
+                )
+                diversity_pen = -0.12 * asset_use_counts.get(cand.asset_id, 0)
+                total_score = clap_scores[ci] + fb_score + diversity_pen
+                if total_score > best_score:
+                    best_score = total_score
+                    best_idx = ci
+
+            if (
+                use_generative_sfx
+                and use_clap
+                and ev.event_type not in cinematic_types
+                and clap_scores[best_idx] < 0.12
+            ):
+                dur = max(0.15, ev.end_time - ev.start_time)
+                fallback_gen_events.append((len(manifest_events), ev, dur))
+                manifest_events.append({})
+                continue
+
+            asset = candidates[best_idx]
+            asset_use_counts[asset.asset_id] = asset_use_counts.get(asset.asset_id, 0) + 1
+            dur = max(0.15, ev.end_time - ev.start_time)
+            out_wav = audio_dir / f"{ev.event_id}_{ev.event_type}.wav"
+            _, peak_offset = prepare_event_audio(
+                asset.file_path,
+                out_wav,
+                target_duration_sec=dur,
+                target_db=ev.target_db,
+                fade_in_ms=45.0 if ev.event_type != "sub_boom" else 10.0,
+                fade_out_ms=20.0 if ev.event_type == "riser" else 60.0,
+                trim_silence=(ev.event_type not in ("room_ambience", "riser")),
+                highpass_hz=ev.highpass_hz,
+                align_end=(ev.event_type == "riser"),
+            )
+            record = ev.to_dict()
+            # Peak-align whooshes/transitions so their loudest crest lands on the cut frame
+            if ev.event_type == "transition_whoosh":
+                aligned_start = max(0.0, round(ev.onset_time - peak_offset, 4))
+                record["start_time"] = aligned_start
+                record["end_time"] = round(min(meta.duration_sec, aligned_start + dur), 4)
+            record["peak_offset_sec"] = peak_offset
+            record["selected_asset"] = {
+                "asset_id": asset.asset_id,
+                "licence": asset.licence,
+                "output_wav": str(out_wav),
+                "tags": asset.tags,
+                "match_score": round(float(best_score), 4),
+            }
+            manifest_events.append(record)
+    finally:
+        if clap_matcher is not None:
+            clap_matcher.unload()
+
+    if fallback_gen_events:
+        sfx_gen = AudioLDMSFXGenerator(cache_dir=sfx_dir / "generated_sfx")
+        try:
+            for slot_idx, ev, dur in fallback_gen_events:
+                out_wav = audio_dir / f"{ev.event_id}_{ev.event_type}.wav"
+                gen_path = sfx_gen.generate_sfx(ev.retrieval_query or ev.description, out_wav, duration_sec=min(5.0, dur))
+                if gen_path is None:
+                    continue
+                _, peak_offset = prepare_event_audio(
+                    gen_path,
+                    out_wav,
+                    target_duration_sec=dur,
+                    target_db=ev.target_db,
+                    fade_in_ms=45.0,
+                    fade_out_ms=60.0,
+                    trim_silence=(ev.event_type != "room_ambience"),
+                    highpass_hz=ev.highpass_hz,
+                )
+                record = ev.to_dict()
+                record["peak_offset_sec"] = peak_offset
+                record["selected_asset"] = {
+                    "asset_id": f"audioldm_{ev.event_id}",
+                    "licence": "Generated (AudioLDM)",
+                    "output_wav": str(out_wav),
+                    "tags": ["generated", "audioldm"],
+                    "match_score": 0.0,
+                }
+                manifest_events[slot_idx] = record
+        finally:
+            sfx_gen.unload()
+        manifest_events = [m for m in manifest_events if m]
+
+    track_stems = export_track_stems(manifest_events, meta.duration_sec, out_root / "tracks")
+    mixed_wav = mix_sfx_timeline(manifest_events, meta.duration_sec, out_root / "mixed_sfx.wav")
+    preview_mp4 = mux_audio_onto_video(video_path, mixed_wav, out_root / "preview_with_sfx.mp4")
+    premiere_xml = export_premiere_xml(
+        manifest_events,
+        fps=meta.fps,
+        duration_sec=meta.duration_sec,
+        out_xml=out_root / "timeline_premiere.xml",
+    )
+
+    manifest = {
+        "video": {
+            "path": meta.path,
+            "fps": meta.fps,
+            "duration_sec": meta.duration_sec,
+            "resolution": [meta.width, meta.height],
+        },
+        "preset": preset,
+        "event_count": len(manifest_events),
+        "track_stems": track_stems,
+        "mixed_audio_wav": str(mixed_wav),
+        "preview_video_mp4": str(preview_mp4),
+        "premiere_xml": str(premiere_xml),
+        "events": manifest_events,
+    }
+    manifest_path = out_root / "event_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest["manifest_path"] = str(manifest_path)
+    return manifest
+
+
+class ProcessVideoRequest(BaseModel):
+    video_path: str = Field(..., description="Local path to input video clip")
+    out_dir: str = Field(str(ROOT / "data" / "manifests" / "latest"))
+    preset: str = Field("balanced", pattern="^(feel_good|natural|balanced|cinematic|stylised)$")
+
+
+app = FastAPI(title="AutoFoley AI Backend", version="0.1.0")
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/process-video")
+def process_video(req: ProcessVideoRequest) -> dict[str, Any]:
+    vp = Path(req.video_path)
+    if not vp.exists():
+        raise HTTPException(status_code=404, detail=f"Video not found: {vp}")
+    return run_autofoley_pipeline(vp, req.out_dir, preset=req.preset)
