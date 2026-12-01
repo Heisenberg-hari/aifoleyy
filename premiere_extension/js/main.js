@@ -541,13 +541,18 @@
       renderEvents(base, vp, manifest);
 
       const xmlArg = escapeJsStr(manifest.premiere_xml || "");
-      const stemsArg = escapeJsStr(JSON.stringify(manifest.track_stems || {}));
+      const compactEvents = (manifest.events || []).map((ev) => ({
+        wav: (ev.selected_asset && ev.selected_asset.output_wav) || "",
+        track: ev.track || "Audio 5 - Transitions & Weight",
+        start: ev.start_time || 0
+      }));
+      const eventsArg = escapeJsStr(JSON.stringify(compactEvents));
       const ticksArg = escapeJsStr(clipStartTicks);
-      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${stemsArg}', '${ticksArg}')`, (impRes) => {
+      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${eventsArg}', '${ticksArg}')`, (impRes) => {
         try {
           const imp = JSON.parse(impRes);
           if (imp.ok) {
-            setStatus("Placed " + imp.placedTracks + " SFX stem(s) on empty audio tracks. Existing audio was preserved.");
+            setStatus("Placed " + imp.placedClips + " individual SFX clips on empty audio tracks.");
           } else {
             setStatus("Generated " + manifest.event_count + " events (Premiere note: " + imp.error + ")");
           }
