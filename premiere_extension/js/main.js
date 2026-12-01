@@ -544,7 +544,8 @@
       const compactEvents = (manifest.events || []).map((ev) => ({
         wav: (ev.selected_asset && ev.selected_asset.output_wav) || "",
         track: ev.track || "Audio 5 - Transitions & Weight",
-        start: ev.start_time || 0
+        start: ev.start_time || 0,
+        end: ev.end_time || ((ev.start_time || 0) + 1.0)
       }));
       const eventsArg = escapeJsStr(JSON.stringify(compactEvents));
       const ticksArg = escapeJsStr(clipStartTicks);

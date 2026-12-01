@@ -194,6 +194,11 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
       "Audio 5 - Transitions & Weight": emptyTracks[Math.min(3, emptyTracks.length - 1)]
     };
 
+    var trackEndSec = {};
+    for (var ei = 0; ei < emptyTracks.length; ei++) {
+      trackEndSec[emptyTracks[ei]] = -1;
+    }
+
     var placedCount = 0;
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
@@ -203,10 +208,34 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
       var after = targetBin.children.numItems;
       if (after > before) {
         var projItem = targetBin.children[after - 1];
-        var trkIdx = trackMap.hasOwnProperty(ev.track) ? trackMap[ev.track] : emptyTracks[emptyTracks.length - 1];
+        var evStart = Number(ev.start) || 0;
+        var evEnd = Math.max(evStart + 0.1, Number(ev.end) || (evStart + 1.0));
+        var prefIdx = trackMap.hasOwnProperty(ev.track) ? trackMap[ev.track] : emptyTracks[emptyTracks.length - 1];
+        var chosenIdx = -1;
+        if (trackEndSec[prefIdx] <= evStart + 0.02) {
+          chosenIdx = prefIdx;
+        } else {
+          for (var j = 0; j < emptyTracks.length; j++) {
+            var cand = emptyTracks[j];
+            if (trackEndSec[cand] <= evStart + 0.02) {
+              chosenIdx = cand;
+              break;
+            }
+          }
+        }
+        if (chosenIdx === -1) {
+          // All current tracks overlap: pick the track that finishes earliest
+          chosenIdx = emptyTracks[0];
+          for (var m = 1; m < emptyTracks.length; m++) {
+            if (trackEndSec[emptyTracks[m]] < trackEndSec[chosenIdx]) {
+              chosenIdx = emptyTracks[m];
+            }
+          }
+        }
         var t = new Time();
-        t.seconds = baseSec + (Number(ev.start) || 0);
-        seq.audioTracks[trkIdx].overwriteClip(projItem, t);
+        t.seconds = baseSec + evStart;
+        seq.audioTracks[chosenIdx].overwriteClip(projItem, t);
+        trackEndSec[chosenIdx] = Math.max(trackEndSec[chosenIdx], evEnd);
         placedCount++;
       }
     }
