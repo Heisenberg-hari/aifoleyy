@@ -162,9 +162,13 @@
     const remaining = [];
     for (let i = 0; i < q.length; i++) {
       try {
-        await db.collection("users").doc(currentUid).collection(q[i].collection).add(q[i].data);
+        const writeOp = db.collection("users").doc(currentUid).collection(q[i].collection).add(q[i].data);
+        const timeoutOp = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500));
+        await Promise.race([writeOp, timeoutOp]);
       } catch (_) {
-        remaining.push(q[i]);
+        // Stop early on first timeout/error so 15 pending items don't stall the UI
+        for (let k = i; k < q.length; k++) remaining.push(q[k]);
+        break;
       }
     }
     writeQueue(remaining);

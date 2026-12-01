@@ -113,10 +113,21 @@ def run_autofoley_pipeline(
         mid_frame = cap_pool[len(cap_pool) // 2].rgb
         cap_model = KeyframeCaptioner()
         try:
-            cue_captions = cap_model.caption_keyframes(key_frames)
             shot_analyses = [cap_model.analyze_scene_stages(f) for f in shot_mid_frames]
             shot_contexts = [(r[0], r[1], a) for r, a in zip(shot_ranges, shot_analyses)]
-            ambience_caption = cap_model.caption_frame(mid_frame)
+            # Reuse shot-level analysis for cues inside each shot (avoids 3x redundant BLIP passes per cue)
+            if shot_contexts:
+                cue_captions = []
+                for cue in cues:
+                    matched = next(
+                        (a.summary for s0, s1, a in shot_contexts if s0 <= cue.timestamp_sec <= s1),
+                        shot_contexts[0][2].summary,
+                    )
+                    cue_captions.append(matched)
+                ambience_caption = shot_contexts[0][2].summary
+            else:
+                ambience_caption = cap_model.caption_frame(mid_frame)
+                cue_captions = [ambience_caption for _ in cues]
         finally:
             cap_model.unload()
 
@@ -154,7 +165,7 @@ def run_autofoley_pipeline(
                 if ev.retrieval_query not in fs_query_cache:
                     try:
                         fs_query_cache[ev.retrieval_query] = search_freesound_cc0(
-                            ev.retrieval_query, cache_dir=fs_cache, api_key=fs_key, limit=6
+                            ev.retrieval_query, cache_dir=fs_cache, api_key=fs_key, limit=3
                         )
                     except Exception:
                         fs_query_cache[ev.retrieval_query] = []
