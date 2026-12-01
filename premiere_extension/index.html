@@ -13,7 +13,7 @@
     h2 { margin: 0 0 4px; font-size: 15px; color: #f8fafc; }
     .sub { color: #94a3b8; margin-bottom: 12px; font-size: 11px; }
     label { display: block; margin: 8px 0 4px; color: #cbd5e1; font-weight: 600; }
-    input[type="text"], select {
+    input[type="text"], input[type="email"], input[type="password"], select {
       width: 100%; box-sizing: border-box;
       background: #0b0f17; color: #f8fafc;
       border: 1px solid #334155; border-radius: 6px; padding: 7px 8px; font-size: 12px;
@@ -27,12 +27,18 @@
     button.full { width: 100%; margin-top: 12px; padding: 10px; }
     .checks { margin-top: 8px; display: grid; gap: 4px; }
     .checks label { display: flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
+    .hidden { display: none; }
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #1e293b;
+    }
+    .sync-badge { font-size: 10px; color: #86efac; }
     #status {
       margin-top: 10px; padding: 8px; border-radius: 6px;
       background: #0b0f17; border: 1px solid #1e293b; color: #a5b4fc;
       min-height: 18px; word-break: break-word;
     }
-    #events { margin-top: 10px; display: grid; gap: 6px; max-height: 250px; overflow-y: auto; }
+    #events { margin-top: 10px; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
     .ev {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       background: #1b2230; border: 1px solid #2d3748; border-radius: 6px; padding: 6px 8px;
@@ -46,45 +52,68 @@
   <h2>🎬 AutoFoley AI</h2>
   <div class="sub">1-Click Automatic Sound Design for Premiere Pro</div>
 
-  <label>Sound Design Preset</label>
-  <select id="preset">
-    <option value="feel_good">feel_good</option>
-    <option value="balanced" selected>balanced</option>
-    <option value="cinematic">cinematic</option>
-    <option value="natural">natural</option>
-    <option value="stylised">stylised</option>
-  </select>
-
-  <div class="checks">
-    <label><input id="useVlm" type="checkbox" checked /> Scene-Aware AI Vision</label>
-    <label><input id="useClap" type="checkbox" checked /> Smart Audio-Text Matching</label>
-    <label><input id="multiLayer" type="checkbox" checked /> Multi-Layer Cut Transitions</label>
+  <div id="authGate">
+    <label>Email</label>
+    <input id="authEmail" type="email" placeholder="you@studio.com" />
+    <label>Password</label>
+    <input id="authPass" type="password" placeholder="••••••••" />
+    <button id="loginBtn" class="full">Sign In to Unlock Plugin</button>
+    <button id="signupBtn" class="full sec" style="margin-top:6px;">Create Account</button>
+    <div id="authStatus" class="sub" style="margin-top:8px; color:#c4b5fd;">Sign in once — stays logged in, works offline too.</div>
   </div>
 
-  <button id="runBtn" class="full">⚡ Auto-Generate &amp; Place SFX on Timeline</button>
-
-  <div style="margin-top:12px; padding-top:10px; border-top:1px solid #1e293b;">
-    <label>✨ Generate SFX from Text</label>
-    <div class="row">
-      <input id="sfxPrompt" type="text" placeholder="e.g. heavy footsteps on wooden floor" />
-      <button id="genSfxBtn" class="sec">Generate</button>
+  <div id="pluginApp" class="hidden">
+    <div class="topbar">
+      <div>
+        <b id="userBadge">Member</b><br/>
+        <span id="syncBadge" class="sync-badge">● Synced</span>
+      </div>
+      <button id="logoutBtn" class="sec" style="padding:4px 8px; font-size:11px;">Sign Out</button>
     </div>
+
+    <label>Sound Design Preset</label>
+    <select id="preset">
+      <option value="feel_good">feel_good</option>
+      <option value="balanced" selected>balanced</option>
+      <option value="cinematic">cinematic</option>
+      <option value="natural">natural</option>
+      <option value="stylised">stylised</option>
+    </select>
+
+    <div class="checks">
+      <label><input id="useVlm" type="checkbox" checked /> Scene-Aware AI Vision</label>
+      <label><input id="useClap" type="checkbox" checked /> Smart Audio-Text Matching</label>
+      <label><input id="multiLayer" type="checkbox" checked /> Multi-Layer Cut Transitions</label>
+    </div>
+
+    <button id="runBtn" class="full">⚡ Auto-Generate &amp; Place SFX on Timeline</button>
+
+    <div style="margin-top:12px; padding-top:10px; border-top:1px solid #1e293b;">
+      <label>✨ Generate SFX from Text</label>
+      <div class="row">
+        <input id="sfxPrompt" type="text" placeholder="e.g. heavy footsteps on wooden floor" />
+        <button id="genSfxBtn" class="sec">Generate</button>
+      </div>
+    </div>
+
+    <div id="status">Ready. Open a sequence and click Auto-Generate.</div>
+    <div id="events"></div>
+
+    <details style="margin-top:12px; color:#94a3b8; font-size:11px;">
+      <summary style="cursor:pointer;">Connection / Manual Override</summary>
+      <label>Backend API URL</label>
+      <div class="row">
+        <input id="apiUrl" type="text" value="http://localhost:8000" />
+        <button id="healthBtn" class="sec">Ping</button>
+      </div>
+      <label>Clip Path (auto-detected if empty)</label>
+      <input id="videoPath" type="text" placeholder="Auto-detected from active sequence" />
+    </details>
   </div>
 
-  <div id="status">Ready. Open a sequence and click Auto-Generate.</div>
-  <div id="events"></div>
-
-  <details style="margin-top:12px; color:#94a3b8; font-size:11px;">
-    <summary style="cursor:pointer;">Connection / Manual Override</summary>
-    <label>Backend API URL</label>
-    <div class="row">
-      <input id="apiUrl" type="text" value="http://localhost:8000" />
-      <button id="healthBtn" class="sec">Ping</button>
-    </div>
-    <label>Clip Path (auto-detected if empty)</label>
-    <input id="videoPath" type="text" placeholder="Auto-detected from active sequence" />
-  </details>
-
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-compat.js"></script>
   <script src="./js/CSInterface.js"></script>
   <script src="./js/main.js"></script>
 </body>

@@ -1,5 +1,35 @@
 (function () {
+  const firebaseConfig = {
+    apiKey: "AIzaSyDGWPH48z9J7xAu4_CMWagrtccDf192XJQ",
+    authDomain: "aifoleyy.firebaseapp.com",
+    projectId: "aifoleyy",
+    storageBucket: "aifoleyy.firebasestorage.app",
+    messagingSenderId: "241649976420",
+    appId: "1:241649976420:web:077d7b05297ba88ce30b71",
+    measurementId: "G-VYHZ5LV1DK"
+  };
+
+  const QUEUE_KEY = "autofoley_offline_sync_queue_v1";
+  const USER_CACHE_KEY = "autofoley_cached_user_v1";
+
+  let auth = null;
+  let db = null;
+  let currentUid = null;
+
+  if (window.firebase) {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    auth = firebase.auth();
+    db = firebase.firestore();
+  }
+
   const cs = new CSInterface();
+  const authGate = document.getElementById("authGate");
+  const pluginApp = document.getElementById("pluginApp");
+  const authStatus = document.getElementById("authStatus");
+  const userBadge = document.getElementById("userBadge");
+  const syncBadge = document.getElementById("syncBadge");
   const apiUrlEl = document.getElementById("apiUrl");
   const videoPathEl = document.getElementById("videoPath");
   const presetEl = document.getElementById("preset");
@@ -16,6 +46,130 @@
   function escapeJsStr(s) {
     return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   }
+
+  function readQueue() {
+    try {
+      return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeQueue(q) {
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    syncBadge.textContent = q.length > 0
+      ? ("● Offline queue: " + q.length + " pending")
+      : "● Synced to Firebase";
+    syncBadge.style.color = q.length > 0 ? "#fbbf24" : "#86efac";
+  }
+
+  async function syncRecordOrQueue(collectionName, payload) {
+    const record = Object.assign({}, payload, {
+      uid: currentUid || "offline_user",
+      createdAt: new Date().toISOString()
+    });
+    if (!navigator.onLine || !db || !currentUid) {
+      const q = readQueue();
+      q.push({ collection: collectionName, data: record });
+      writeQueue(q);
+      return false;
+    }
+    try {
+      await db.collection("users").doc(currentUid).collection(collectionName).add(record);
+      return true;
+    } catch (_) {
+      const q = readQueue();
+      q.push({ collection: collectionName, data: record });
+      writeQueue(q);
+      return false;
+    }
+  }
+
+  async function flushOfflineQueue() {
+    if (!navigator.onLine || !db || !currentUid) {
+      writeQueue(readQueue());
+      return;
+    }
+    const q = readQueue();
+    if (!q.length) {
+      writeQueue([]);
+      return;
+    }
+    const remaining = [];
+    for (let i = 0; i < q.length; i++) {
+      try {
+        await db.collection("users").doc(currentUid).collection(q[i].collection).add(q[i].data);
+      } catch (_) {
+        remaining.push(q[i]);
+      }
+    }
+    writeQueue(remaining);
+  }
+
+  function unlockUI(uid, email) {
+    currentUid = uid;
+    localStorage.setItem(USER_CACHE_KEY, JSON.stringify({ uid: uid, email: email }));
+    authGate.classList.add("hidden");
+    pluginApp.classList.remove("hidden");
+    userBadge.textContent = email || "Member";
+    flushOfflineQueue();
+  }
+
+  // Restore cached session immediately if offline
+  try {
+    const cached = JSON.parse(localStorage.getItem(USER_CACHE_KEY) || "null");
+    if (cached && cached.uid) {
+      unlockUI(cached.uid, cached.email);
+    }
+  } catch (_) {}
+
+  if (auth) {
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        unlockUI(user.uid, user.email || user.displayName || "Member");
+      } else if (navigator.onLine) {
+        currentUid = null;
+        localStorage.removeItem(USER_CACHE_KEY);
+        authGate.classList.remove("hidden");
+        pluginApp.classList.add("hidden");
+      }
+    });
+  }
+
+  window.addEventListener("online", flushOfflineQueue);
+  window.addEventListener("offline", () => writeQueue(readQueue()));
+
+  document.getElementById("loginBtn").addEventListener("click", async () => {
+    if (!auth) return;
+    const email = document.getElementById("authEmail").value.trim();
+    const pass = document.getElementById("authPass").value;
+    authStatus.textContent = "Signing in...";
+    try {
+      await auth.signInWithEmailAndPassword(email, pass);
+    } catch (e) {
+      authStatus.textContent = e.message;
+    }
+  });
+
+  document.getElementById("signupBtn").addEventListener("click", async () => {
+    if (!auth) return;
+    const email = document.getElementById("authEmail").value.trim();
+    const pass = document.getElementById("authPass").value;
+    authStatus.textContent = "Creating account...";
+    try {
+      await auth.createUserWithEmailAndPassword(email, pass);
+    } catch (e) {
+      authStatus.textContent = e.message;
+    }
+  });
+
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    localStorage.removeItem(USER_CACHE_KEY);
+    currentUid = null;
+    if (auth) await auth.signOut();
+    authGate.classList.remove("hidden");
+    pluginApp.classList.add("hidden");
+  });
 
   document.getElementById("healthBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
@@ -58,6 +212,7 @@
         setStatus("Generate error: " + (data.detail || r.statusText));
         return;
       }
+      await syncRecordOrQueue("generated_sfx", { prompt: prompt, asset_id: data.asset_id });
       const wavArg = escapeJsStr(data.wav_path);
       cs.evalScript(`importAndPlaceSingleSfx('${wavArg}', 2)`, (impRes) => {
         try {
@@ -124,7 +279,12 @@
         setStatus("Error: " + (manifest.detail || r.statusText));
         return;
       }
-      setStatus("Generated " + manifest.event_count + " events. Importing into Premiere...");
+      await syncRecordOrQueue("renders", {
+        clip_name: vp.split(/[\\/]/).pop() || "clip",
+        preset: manifest.preset || presetEl.value,
+        event_count: manifest.event_count
+      });
+      setStatus("Generated " + manifest.event_count + " events. Placing on Premiere timeline...");
       renderEvents(base, vp, manifest);
 
       const xmlArg = escapeJsStr(manifest.premiere_xml || "");
@@ -165,21 +325,23 @@
       row.querySelectorAll("button").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const lbl = Number(btn.getAttribute("data-lbl"));
+          const fbPayload = {
+            clip_name: clipName,
+            event_id: ev.event_id,
+            event_type: ev.event_type,
+            visual_caption: ev.visual_caption || "",
+            retrieval_query: ev.retrieval_query || "",
+            asset_id: assetId,
+            asset_tags: (ev.selected_asset && ev.selected_asset.tags) || [],
+            label: lbl,
+            preset: manifest.preset || presetEl.value
+          };
           await fetch(base + "/feedback", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              clip_name: clipName,
-              event_id: ev.event_id,
-              event_type: ev.event_type,
-              visual_caption: ev.visual_caption || "",
-              retrieval_query: ev.retrieval_query || "",
-              asset_id: assetId,
-              asset_tags: (ev.selected_asset && ev.selected_asset.tags) || [],
-              label: lbl,
-              preset: manifest.preset || presetEl.value
-            })
-          });
+            body: JSON.stringify(fbPayload)
+          }).catch(() => {});
+          await syncRecordOrQueue("feedback", fbPayload);
           setStatus((lbl ? "👍 Kept " : "👎 Rejected ") + assetId);
         });
       });
