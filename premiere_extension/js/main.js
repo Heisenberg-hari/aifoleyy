@@ -49,17 +49,6 @@
     }
   });
 
-  document.getElementById("openSfxBtn").addEventListener("click", () => {
-    cs.evalScript("openPluginSfxFolder()", (res) => {
-      try {
-        const data = JSON.parse(res);
-        setStatus(data.ok ? ("Opened SFX folder: " + data.sfxDir) : data.error);
-      } catch (e) {
-        setStatus("Open folder error: " + e.message);
-      }
-    });
-  });
-
   document.getElementById("runBtn").addEventListener("click", async () => {
     const base = apiUrlEl.value.replace(/\/$/, "");
     const vp = videoPathEl.value.trim();

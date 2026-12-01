@@ -52,19 +52,6 @@ function getPluginStoragePath() {
   }
 }
 
-function openPluginSfxFolder() {
-  try {
-    var base = new Folder(Folder.userData.fsName + "/Adobe/CEP/extensions/com.autofoley.ai/sfx_library");
-    if (!base.exists) {
-      base.create();
-    }
-    base.execute();
-    return JSON.stringify({ ok: true, sfxDir: base.fsName });
-  } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
-  }
-}
-
 function importAutoFoleyOutputs(xmlPath, stemsJson) {
   try {
     var targetBin = _findOrCreateBin(app.project.rootItem, "AutoFoley SFX");
