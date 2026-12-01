@@ -21,29 +21,43 @@ function _findOrCreateBin(parentBin, binName) {
   return parentBin.createBin(binName);
 }
 
-// Return tracks that are free during [rangeStartSec, rangeEndSec] (or empty anywhere if range omitted).
+// Return tracks free during [rangeStartSec, rangeEndSec], starting right below the
+// last busy track in that range so SFX stacks neatly underneath the clip's own audio.
 function _getEmptyAudioTrackIndices(seq, count, rangeStartSec, rangeEndSec) {
   var indices = [];
   if (!seq || !seq.audioTracks) return indices;
   var hasRange = (typeof rangeStartSec === "number" && typeof rangeEndSec === "number" && rangeEndSec > rangeStartSec);
-  for (var i = 0; i < seq.audioTracks.numTracks && indices.length < count; i++) {
+  var freeInRange = [];
+  var lastBusyIdx = -1;
+  for (var i = 0; i < seq.audioTracks.numTracks; i++) {
     var track = seq.audioTracks[i];
     if (!track || !track.clips) continue;
-    if (track.clips.numItems === 0) {
-      indices.push(i);
-      continue;
-    }
-    if (!hasRange) continue;
     var busy = false;
-    for (var c = 0; c < track.clips.numItems; c++) {
-      var clip = track.clips[c];
-      if (!clip || !clip.start || !clip.end) continue;
-      if (clip.end.seconds > rangeStartSec + 0.02 && clip.start.seconds < rangeEndSec - 0.02) {
+    if (track.clips.numItems > 0) {
+      if (!hasRange) {
         busy = true;
-        break;
+      } else {
+        for (var c = 0; c < track.clips.numItems; c++) {
+          var clip = track.clips[c];
+          if (!clip || !clip.start || !clip.end) continue;
+          if (clip.end.seconds > rangeStartSec + 0.02 && clip.start.seconds < rangeEndSec - 0.02) {
+            busy = true;
+            break;
+          }
+        }
       }
     }
-    if (!busy) indices.push(i);
+    if (busy) {
+      lastBusyIdx = i;
+    } else {
+      freeInRange.push(i);
+    }
+  }
+  for (var j = 0; j < freeInRange.length && indices.length < count; j++) {
+    if (freeInRange[j] > lastBusyIdx) indices.push(freeInRange[j]);
+  }
+  for (var k = 0; k < freeInRange.length && indices.length < count; k++) {
+    if (freeInRange[k] <= lastBusyIdx) indices.push(freeInRange[k]);
   }
   return indices;
 }
