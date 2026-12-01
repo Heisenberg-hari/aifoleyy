@@ -184,20 +184,24 @@ function importAutoFoleyOutputs(xmlPath, stemsJson, startTicks) {
       if (stems.hasOwnProperty(trackOrder[n]) && stems[trackOrder[n]]) needed++;
     }
     var emptyTracks = _getEmptyAudioTrackIndices(seq, needed);
-    if (emptyTracks.length < needed) {
-      return '{"ok":false,"placedTracks":0,"error":"Need ' + needed + ' empty audio tracks to place the generated stems safely. Add empty tracks and retry; existing audio was left untouched."}';
+    if (emptyTracks.length === 0 && seq && seq.audioTracks && seq.audioTracks.numTracks > 1) {
+      for (var k = 1; k < seq.audioTracks.numTracks; k++) {
+        emptyTracks.push(k);
+      }
     }
     var placedCount = 0;
-    var placeAt = startTicks || "0";
+    var placeTime = new Time();
+    placeTime.ticks = String(startTicks || "0");
     for (var t = 0; t < trackOrder.length; t++) {
       var key = trackOrder[t];
       if (!stems.hasOwnProperty(key) || !stems[key]) continue;
       var before = targetBin.children.numItems;
       app.project.importFiles([stems[key]], true, targetBin, false);
       var after = targetBin.children.numItems;
-      if (after > before && seq && seq.audioTracks) {
+      if (after > before && seq && seq.audioTracks && emptyTracks.length > 0) {
         var projItem = targetBin.children[after - 1];
-        seq.audioTracks[emptyTracks[placedCount]].overwriteClip(projItem, placeAt);
+        var trkIdx = emptyTracks[Math.min(placedCount, emptyTracks.length - 1)];
+        seq.audioTracks[trkIdx].overwriteClip(projItem, placeTime);
         placedCount++;
       }
     }
