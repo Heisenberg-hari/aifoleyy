@@ -130,7 +130,7 @@ class KeyframeCaptioner:
         self.processor = BlipProcessor.from_pretrained(model_id)
         dtype = torch.float16 if self.use_fp16 else torch.float32
         self.model = BlipForConditionalGeneration.from_pretrained(
-            model_id, torch_dtype=dtype
+            model_id, torch_dtype=dtype, low_cpu_mem_usage=False
         ).to(self.device)
         self.model.eval()
         # Several pipeline stages can select the same nearest frame. Keep

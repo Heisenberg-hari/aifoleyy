@@ -97,7 +97,7 @@ class ClapSFXMatcher:
             self._model = ClapModel.from_pretrained(
                 self.model_name,
                 torch_dtype=self.dtype,
-                low_cpu_mem_usage=True,
+                low_cpu_mem_usage=False,
             ).to(self.device)
             self._model.eval()
             return True
