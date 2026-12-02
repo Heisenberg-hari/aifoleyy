@@ -453,6 +453,7 @@
     const base = apiUrlEl.value.replace(/\/$/, "");
     let vp = videoPathEl.value.trim();
     let clipStartTicks = "0";
+    let clipTimelineStartSec = 0;
     let clipInSec = null;
     let clipOutSec = null;
     let seqFps = null;
@@ -472,6 +473,7 @@
       if (detected && detected.ok && detected.mediaPath) {
         vp = detected.mediaPath;
         clipStartTicks = detected.startTicks || "0";
+        clipTimelineStartSec = Number(detected.timelineStartSec) || 0;
         if (typeof detected.inPointSec === "number" && typeof detected.outPointSec === "number" && detected.outPointSec > detected.inPointSec) {
           clipInSec = detected.inPointSec;
           clipOutSec = detected.outPointSec;
@@ -549,7 +551,7 @@
       }));
       const eventsArg = escapeJsStr(JSON.stringify(compactEvents));
       const ticksArg = escapeJsStr(clipStartTicks);
-      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${eventsArg}', '${ticksArg}')`, (impRes) => {
+      cs.evalScript(`importAutoFoleyOutputs('${xmlArg}', '${eventsArg}', '${ticksArg}', ${clipTimelineStartSec})`, (impRes) => {
         try {
           const imp = JSON.parse(impRes);
           if (imp.ok) {

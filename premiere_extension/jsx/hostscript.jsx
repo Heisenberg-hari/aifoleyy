@@ -81,6 +81,9 @@ function _findClipMedia(seq) {
     }
   } catch (_) {}
 
+  var selectedMatch = null;
+  var inOutMatch = null;
+  var playheadMatch = null;
   var fallback = null;
   for (var t = 0; t < seq.videoTracks.numTracks; t++) {
     var track = seq.videoTracks[t];
@@ -94,47 +97,52 @@ function _findClipMedia(seq) {
       } catch (_) {}
       if (!mp) continue;
 
-      var cStart = clip.start ? clip.start.seconds : 0;
-      var cEnd = clip.end ? clip.end.seconds : 0;
-      var cIn = clip.inPoint ? clip.inPoint.seconds : 0;
-      var cOut = clip.outPoint ? clip.outPoint.seconds : 0;
+      var cStart = clip.start ? Number(clip.start.seconds) : 0;
+      var cEnd = clip.end ? Number(clip.end.seconds) : 0;
+      var cIn = clip.inPoint ? Number(clip.inPoint.seconds) : 0;
+      var cOut = clip.outPoint ? Number(clip.outPoint.seconds) : 0;
 
       // If sequence In-to-Out marks are set and overlap this clip, trim to that exact range
       var useIn = cIn;
       var useOut = cOut;
       var useTicks = clip.start ? clip.start.ticks : "0";
+      var useTimelineStart = cStart;
       var overlapsInOut = (seqInSec >= 0 && seqOutSec > seqInSec && cEnd > seqInSec && cStart < seqOutSec);
       if (overlapsInOut) {
         var offsetIn = Math.max(0, seqInSec - cStart);
         var span = Math.min(cEnd, seqOutSec) - Math.max(cStart, seqInSec);
         useIn = cIn + offsetIn;
         useOut = useIn + Math.max(0.2, span);
+        useTimelineStart = Math.max(cStart, seqInSec);
         useTicks = (seqInSec >= cStart) ? seqInTicks : useTicks;
       }
 
       var info = {
         mediaPath: mp,
         startTicks: useTicks,
+        timelineStartSec: useTimelineStart,
         inPointSec: useIn,
         outPointSec: useOut
       };
-      if (overlapsInOut) {
-        return info;
-      }
+      var isSel = false;
       try {
-        if (clip.isSelected && clip.isSelected()) {
-          return info;
-        }
+        isSel = Boolean(clip.isSelected && clip.isSelected());
       } catch (_) {}
-      if (posSec >= 0 && posSec >= cStart && posSec <= cEnd) {
-        return info;
+      if (isSel && !selectedMatch) {
+        selectedMatch = info;
+      }
+      if (overlapsInOut && !inOutMatch) {
+        inOutMatch = info;
+      }
+      if (posSec >= 0 && posSec >= cStart && posSec <= cEnd && !playheadMatch) {
+        playheadMatch = info;
       }
       if (!fallback) {
         fallback = info;
       }
     }
   }
-  return fallback;
+  return selectedMatch || inOutMatch || playheadMatch || fallback;
 }
 
 function getActiveSequenceInfo() {
@@ -154,7 +162,7 @@ function getActiveSequenceInfo() {
         seqFps = Math.round((254016000000 / tb) * 1000) / 1000;
       }
     } catch (_) {}
-    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '","inPointSec":' + found.inPointSec + ',"outPointSec":' + found.outPointSec + ',"sequenceFps":' + seqFps + '}';
+    return '{"ok":true,"sequenceName":"' + _esc(seq.name) + '","mediaPath":"' + _esc(found.mediaPath) + '","startTicks":"' + _esc(found.startTicks) + '","timelineStartSec":' + (Number(found.timelineStartSec) || 0) + ',"inPointSec":' + found.inPointSec + ',"outPointSec":' + found.outPointSec + ',"sequenceFps":' + seqFps + '}';
   } catch (e) {
     return '{"ok":false,"error":"' + _esc(e) + '"}';
   }
@@ -227,7 +235,7 @@ function _isTrackRangeFree(track, startSec, endSec) {
   return true;
 }
 
-function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
+function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks, timelineStartSec) {
   try {
     var seq = app.project.activeSequence;
     if (!seq || !seq.audioTracks) {
@@ -240,9 +248,15 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
       return (Number(a.start) || 0) - (Number(b.start) || 0);
     });
 
-    var baseTime = new Time();
-    baseTime.ticks = String(startTicks || "0");
-    var baseSec = baseTime.seconds || 0;
+    var baseSec = Number(timelineStartSec);
+    if (isNaN(baseSec) || baseSec <= 0) {
+      var tickNum = Number(startTicks);
+      if (!isNaN(tickNum) && tickNum > 0) {
+        baseSec = tickNum / 254016000000;
+      } else {
+        baseSec = 0;
+      }
+    }
 
     var maxEndSec = baseSec + 1.0;
     for (var ei0 = 0; ei0 < events.length; ei0++) {
