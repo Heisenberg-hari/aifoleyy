@@ -163,6 +163,9 @@ def run_autofoley_pipeline(
     reranker = FeedbackReranker(sfx_dir / "feedback") if use_feedback_reranker else None
     clap_matcher = ClapSFXMatcher(cache_path=sfx_dir / "metadata" / "clap_audio_cache.npz") if use_clap else None
 
+    import hashlib
+    shared_cache_dir = reusable_dir / "cache"
+    shared_cache_dir.mkdir(parents=True, exist_ok=True)
     manifest_events: list[dict[str, Any]] = []
     asset_use_counts: dict[str, int] = {}
     recent_asset_ids: list[str] = []
@@ -188,7 +191,15 @@ def run_autofoley_pipeline(
                 last_flash_time = ev.start_time
             candidates = []
             search_k = 24 if preset in ("kinetic", "fast_paced") else 8
-            if fs_key and ev.event_type not in cinematic_types:
+            # 1. Local reusable & studio SFX library first
+            if reusable_index is not None and preset != "kinetic":
+                candidates = reusable_index.search(ev.retrieval_query, category=ev.category, top_k=4)
+            active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
+            local_hits = active_idx.search(ev.retrieval_query, category=ev.category, top_k=search_k)
+            seen_ids = {c.asset_id for c in candidates}
+            candidates = list(candidates) + [h for h in local_hits if h.asset_id not in seen_ids]
+            # 2. If not found locally, check Freesound CC0
+            if not candidates and fs_key and ev.event_type not in cinematic_types:
                 if ev.retrieval_query not in fs_query_cache:
                     try:
                         fs_query_cache[ev.retrieval_query] = search_freesound_cc0(
@@ -197,13 +208,6 @@ def run_autofoley_pipeline(
                     except Exception:
                         fs_query_cache[ev.retrieval_query] = []
                 candidates = fs_query_cache[ev.retrieval_query]
-            if not candidates:
-                active_idx = cinematic_index if ev.event_type in cinematic_types else sfx_index
-                candidates = active_idx.search(ev.retrieval_query, category=ev.category, top_k=search_k)
-            if reusable_index is not None and preset != "kinetic":
-                reused = reusable_index.search(ev.retrieval_query, category=ev.category, top_k=2)
-                seen_ids = {c.asset_id for c in candidates}
-                candidates = list(candidates) + [r for r in reused if r.asset_id not in seen_ids]
             if preset in ("kinetic", "fast_paced") and candidates:
                 under_cap = [c for c in candidates if asset_use_counts.get(c.asset_id, 0) < max_asset_repeats]
                 if not under_cap:
@@ -284,23 +288,27 @@ def run_autofoley_pipeline(
                 else 0.0
             )
             dur = max(0.15, ev.end_time - ev.start_time)
-            ev_num = ev.event_id.replace("event_", "")
             q_slug = "_".join((ev.retrieval_query or ev.event_type).split()[:3])
             q_slug = "".join(c if c.isalnum() or c == "_" else "_" for c in q_slug).strip("_")
             aid_slug = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in asset.asset_id).strip("_")[:24]
-            out_wav = audio_dir / f"{ev_num}_{q_slug}_{aid_slug}.wav"
-            _, peak_offset = prepare_event_audio(
-                asset.file_path,
-                out_wav,
-                target_duration_sec=dur,
-                target_db=ev.target_db,
-                fade_in_ms=45.0 if ev.event_type != "sub_boom" else 10.0,
-                fade_out_ms=20.0 if ev.event_type == "riser" else 60.0,
-                trim_silence=(ev.event_type not in ("room_ambience", "riser")),
-                highpass_hz=ev.highpass_hz,
-                align_end=(ev.event_type == "riser"),
-                pitch_semitones=pitch_st,
-            )
+            spec_sig = f"{round(dur, 2)}_{round(ev.target_db, 1)}_{round(pitch_st, 1)}_{round(ev.highpass_hz or 0.0, 0)}_{int(ev.event_type == 'riser')}"
+            spec_hash = hashlib.md5(spec_sig.encode("utf-8")).hexdigest()[:6]
+            out_wav = shared_cache_dir / f"{q_slug}_{aid_slug}_{spec_hash}.wav"
+            if out_wav.exists():
+                peak_offset = round(min(dur * 0.4, 0.08), 4) if ev.event_type == "transition_whoosh" else 0.0
+            else:
+                _, peak_offset = prepare_event_audio(
+                    asset.file_path,
+                    out_wav,
+                    target_duration_sec=dur,
+                    target_db=ev.target_db,
+                    fade_in_ms=45.0 if ev.event_type != "sub_boom" else 10.0,
+                    fade_out_ms=20.0 if ev.event_type == "riser" else 60.0,
+                    trim_silence=(ev.event_type not in ("room_ambience", "riser")),
+                    highpass_hz=ev.highpass_hz,
+                    align_end=(ev.event_type == "riser"),
+                    pitch_semitones=pitch_st,
+                )
             record = ev.to_dict()
             # Peak-align whooshes/transitions so their loudest crest lands on the cut frame
             if ev.event_type == "transition_whoosh":
@@ -315,10 +323,6 @@ def run_autofoley_pipeline(
                 "tags": asset.tags,
                 "match_score": round(float(best_score), 4),
             }
-            # Save a clean keyword-named reusable copy into the local plugin SFX folder
-            reusable_wav = reusable_dir / f"{q_slug}_{aid_slug}.wav"
-            if not reusable_wav.exists() and out_wav.exists():
-                shutil.copy2(out_wav, reusable_wav)
             manifest_events.append(record)
     finally:
         if clap_matcher is not None:
