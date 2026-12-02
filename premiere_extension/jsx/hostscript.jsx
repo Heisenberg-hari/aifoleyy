@@ -197,37 +197,6 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
   }
 }
 
-function _setClipVolumeDb(audioClip, targetDb) {
-  try {
-    if (!audioClip || !audioClip.components) return;
-    var db = Number(targetDb);
-    if (isNaN(db)) return;
-    var clampedDb = Math.max(-48, Math.min(15, db));
-    var linearVal = Math.pow(10, (clampedDb - 15) / 20);
-    for (var i = 0; i < audioClip.components.numItems; i++) {
-      var comp = audioClip.components[i];
-      if (!comp || !comp.properties) continue;
-      if (comp.matchName === "ADBE Volume" || comp.displayName === "Volume") {
-        var lvlProp = null;
-        for (var p = 0; p < comp.properties.numItems; p++) {
-          if (comp.properties[p] && comp.properties[p].displayName === "Level") {
-            lvlProp = comp.properties[p];
-            break;
-          }
-        }
-        if (!lvlProp && comp.properties.numItems > 1) {
-          lvlProp = comp.properties[1];
-        }
-        if (lvlProp) {
-          try { lvlProp.setTimeVarying(false); } catch (_) {}
-          lvlProp.setValue(linearVal, true);
-        }
-        break;
-      }
-    }
-  } catch (_) {}
-}
-
 function _isTrackRangeFree(track, startSec, endSec) {
   if (!track || !track.clips) return false;
   for (var c = 0; c < track.clips.numItems; c++) {
@@ -338,16 +307,6 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
         var t = new Time();
         t.seconds = absStart;
         seq.audioTracks[chosenIdx].overwriteClip(projItem, t);
-        if (typeof ev.target_db === "number") {
-          var trk = seq.audioTracks[chosenIdx];
-          for (var ci = trk.clips.numItems - 1; ci >= 0; ci--) {
-            var placed = trk.clips[ci];
-            if (placed && placed.start && Math.abs(placed.start.seconds - absStart) < 0.06) {
-              _setClipVolumeDb(placed, ev.target_db);
-              break;
-            }
-          }
-        }
         trackEndSec[chosenIdx] = Math.max(trackEndSec[chosenIdx], evEnd);
         placedCount++;
       }

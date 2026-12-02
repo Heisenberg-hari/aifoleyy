@@ -288,11 +288,10 @@ def run_autofoley_pipeline(
                 else 0.0
             )
             dur = max(0.15, ev.end_time - ev.start_time)
-            gen_target_db = -1.5 if not render_preview else ev.target_db
             q_slug = "_".join((ev.retrieval_query or ev.event_type).split()[:3])
             q_slug = "".join(c if c.isalnum() or c == "_" else "_" for c in q_slug).strip("_")
             aid_slug = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in asset.asset_id).strip("_")[:24]
-            spec_sig = f"{round(dur, 2)}_{round(gen_target_db, 1)}_{round(pitch_st, 1)}_{round(ev.highpass_hz or 0.0, 0)}_{int(ev.event_type == 'riser')}"
+            spec_sig = f"{round(dur, 2)}_{round(ev.target_db, 1)}_{round(pitch_st, 1)}_{round(ev.highpass_hz or 0.0, 0)}_{int(ev.event_type == 'riser')}"
             spec_hash = hashlib.md5(spec_sig.encode("utf-8")).hexdigest()[:6]
             out_wav = shared_cache_dir / f"{q_slug}_{aid_slug}_{spec_hash}.wav"
             if out_wav.exists():
@@ -302,7 +301,7 @@ def run_autofoley_pipeline(
                     asset.file_path,
                     out_wav,
                     target_duration_sec=dur,
-                    target_db=gen_target_db,
+                    target_db=ev.target_db,
                     fade_in_ms=45.0 if ev.event_type != "sub_boom" else 10.0,
                     fade_out_ms=20.0 if ev.event_type == "riser" else 60.0,
                     trim_silence=(ev.event_type not in ("room_ambience", "riser")),
