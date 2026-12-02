@@ -197,6 +197,24 @@ function importAndPlaceSingleSfx(wavPath, trackIndex) {
   }
 }
 
+function _findExistingBinItem(targetBin, wavPath) {
+  var normTarget = String(wavPath || "").replace(/\//g, "\\").toLowerCase();
+  var parts = normTarget.split("\\");
+  var baseName = parts[parts.length - 1];
+  for (var i = 0; i < targetBin.children.numItems; i++) {
+    var item = targetBin.children[i];
+    if (!item) continue;
+    try {
+      var mp = String(item.getMediaPath() || "").replace(/\//g, "\\").toLowerCase();
+      if (mp && mp === normTarget) return item;
+    } catch (_) {}
+    if (baseName && String(item.name || "").toLowerCase() === baseName) {
+      return item;
+    }
+  }
+  return null;
+}
+
 function _isTrackRangeFree(track, startSec, endSec) {
   if (!track || !track.clips) return false;
   for (var c = 0; c < track.clips.numItems; c++) {
@@ -264,11 +282,16 @@ function importAutoFoleyOutputs(xmlPath, eventsJson, startTicks) {
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
       if (!ev || !ev.wav) continue;
-      var before = targetBin.children.numItems;
-      app.project.importFiles([ev.wav], true, targetBin, false);
-      var after = targetBin.children.numItems;
-      if (after > before) {
-        var projItem = targetBin.children[after - 1];
+      var projItem = _findExistingBinItem(targetBin, ev.wav);
+      if (!projItem) {
+        var before = targetBin.children.numItems;
+        app.project.importFiles([ev.wav], true, targetBin, false);
+        var after = targetBin.children.numItems;
+        if (after > before) {
+          projItem = targetBin.children[after - 1];
+        }
+      }
+      if (projItem) {
         var evStart = Number(ev.start) || 0;
         var evEnd = Math.max(evStart + 0.1, Number(ev.end) || (evStart + 1.0));
         var absStart = baseSec + evStart;
