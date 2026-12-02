@@ -545,7 +545,8 @@
         wav: (ev.selected_asset && ev.selected_asset.output_wav) || "",
         track: ev.track || "Audio 5 - Transitions & Weight",
         start: ev.start_time || 0,
-        end: ev.end_time || ((ev.start_time || 0) + 1.0)
+        end: ev.end_time || ((ev.start_time || 0) + 1.0),
+        target_db: typeof ev.target_db === "number" ? ev.target_db : -6.0
       }));
       const eventsArg = escapeJsStr(JSON.stringify(compactEvents));
       const ticksArg = escapeJsStr(clipStartTicks);
